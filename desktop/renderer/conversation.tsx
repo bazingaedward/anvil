@@ -363,6 +363,9 @@ export function ConversationWorkspace({
   if (oldestFirst) visible.reverse();
   const pinned = visible.filter((item) => item.pinned);
   const unpinned = visible.filter((item) => !item.pinned);
+  const visibleGroups = archived
+    ? groups.filter((group) => unpinned.some((item) => item.groupID === group.id))
+    : groups;
   async function saveGroup(
     id: string,
     patch: { name?: string; collapsed?: boolean },
@@ -563,7 +566,7 @@ export function ConversationWorkspace({
     });
     setManaging(false);
   }
-  async function archive(target = draft) {
+  async function archive(target: Conversation, continueChat = false) {
     setManaging(true);
     await action(async () => {
       await pending.current;
@@ -577,7 +580,23 @@ export function ConversationWorkspace({
             : item,
         ),
       );
-      if (target.id === selected) setArchived(!target.archived);
+      if (target.id !== selected) return;
+      if (continueChat) {
+        setArchived(false);
+        setOnlyPinned(false);
+        return;
+      }
+      const next = visible.find((item) => item.id !== target.id);
+      if (next) await choose(next.id);
+      else if (result.archived) {
+        const active = drafts.find((item) => item.id !== target.id && !item.archived);
+        if (active) await choose(active.id);
+        else {
+          const fresh = await window.anvil.createConversation();
+          setDrafts((items) => [fresh, ...items]);
+          setSelected(fresh.id);
+        }
+      }
     });
     setManaging(false);
   }
@@ -799,7 +818,7 @@ export function ConversationWorkspace({
                   </>
                 )}
                 {!onlyPinned &&
-                  groups.map((group) => (
+                  visibleGroups.map((group) => (
                     <section
                       className="conversation-group"
                       key={group.id}
@@ -840,7 +859,7 @@ export function ConversationWorkspace({
                   ))}
                 {!onlyPinned && (
                   <>
-                    {!!groups.length && (
+                    {!!visibleGroups.length && (!archived || unpinned.some((item) => !item.groupID)) && (
                       <div className="group-label">未分组</div>
                     )}
                     {unpinned
@@ -1158,7 +1177,7 @@ export function ConversationWorkspace({
               {draft.archived && (
                 <p className="archived-notice">
                   此聊天已归档。{" "}
-                  <button onClick={() => void archive()} disabled={managing}>
+                  <button onClick={() => void archive(draft, true)} disabled={managing}>
                     恢复后继续
                   </button>
                 </p>

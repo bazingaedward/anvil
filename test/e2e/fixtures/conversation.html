@@ -20,6 +20,15 @@
         updated: 1,
         archived: false,
       };
+      const archiveDemo = location.search === "?archive";
+      const groups = archiveDemo
+        ? [{ id: "dash", name: "dashboard" }, { id: "echo", name: "echo" }]
+        : [];
+      const chats = archiveDemo
+        ? [chat, { ...chat, id: "growth", title: "growthgpt", groupID: "dash" },
+           { ...chat, id: "echo-chat", title: "Echo project", groupID: "echo" }]
+        : [chat];
+      let selected = chat.id;
       const tasks = [];
       const listeners = new Set();
       window.calls = [];
@@ -68,16 +77,23 @@
         onAccountChange: f => {accountListeners.add(f);return ()=>accountListeners.delete(f);},
         models: async () => [model],
         conversations: async () => ({
-          conversations: [structuredClone(chat)],
-          selected: "chat",
-          groups: [],
+          conversations: structuredClone(chats),
+          selected,
+          groups,
         }),
+        createConversation: async () => {
+          const fresh = { ...chat, id: "fresh", title: "", archived: false };
+          chats.push(fresh);
+          selected = fresh.id;
+          return fresh;
+        },
+        selectConversation: async id => { selected = id; },
         tasks: async () => structuredClone(tasks),
         onTask: (f) => {
           listeners.add(f);
           return () => listeners.delete(f);
         },
-        updateConversation: async (id, patch) => Object.assign(chat, patch),
+        updateConversation: async (id, patch) => Object.assign(chats.find(item => item.id === id), patch),
         startTask: async (id, text, acceptance, options) => {
           window.calls.push({ type: "start", text, options });
           const task = {
@@ -129,7 +145,7 @@
       createRoot(document.getElementById("root")).render(
         React.createElement(ConversationWorkspace, {
           repo: null,
-          sidebarOpen: false,
+          sidebarOpen: archiveDemo,
           tools: null,
           review: null,
           panelToggle: null,

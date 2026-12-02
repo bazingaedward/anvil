@@ -246,3 +246,39 @@ test("opening an MCP link waits for explicit completion and cancel works for inc
     ),
   ).toEqual([["accept"], ["cancel"]]);
 });
+
+test("archiving a chat keeps the sidebar filter and other groups intact", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html?archive");
+  const filter = page.getByLabel("聊天筛选");
+  const title = page.locator(".conversation-title");
+  const menu = async (chat: string, action: string) => {
+    await page.getByRole("button", { name: chat + "的操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: action, exact: true }).click();
+  };
+  await expect(title).toHaveText("Test");
+  await menu("Test", "归档");
+  await expect(filter).toHaveValue("all", { timeout: 2500 });
+  await expect(title).toHaveText("growthgpt");
+  await expect(page.getByRole("button", { name: "Echo project", exact: true })).toBeVisible();
+  await menu("Echo project", "归档");
+  await expect(title).toHaveText("growthgpt");
+  await filter.selectOption("archived");
+  await expect(page.getByRole("region", { name: "dashboard", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "echo", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Echo project", exact: true }).click();
+  await menu("Echo project", "恢复");
+  await expect(filter).toHaveValue("archived");
+  await expect(title).toHaveText("Test");
+  await expect(page.getByRole("region", { name: "echo", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "恢复后继续" }).click();
+  await expect(filter).toHaveValue("all");
+  await expect(title).toHaveText("Test");
+  await expect(page.getByRole("region", { name: "echo", exact: true })).toContainText("Echo project");
+  await expect(page.getByRole("region", { name: "dashboard", exact: true })).toContainText("growthgpt");
+  await menu("growthgpt", "归档");
+  await menu("Echo project", "归档");
+  await menu("Test", "归档");
+  await expect(filter).toHaveValue("all");
+  await expect(title).toHaveText("新聊天");
+  await expect(page.getByRole("textbox", { name: "向 Anvil 发送消息" })).toBeEditable();
+});
