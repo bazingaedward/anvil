@@ -2,6 +2,11 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { executionEnvironment } from "./acceptance";
 import { parseQuestionGroup } from "./agent-questions";
+import {
+  parseElicitation,
+  elicitationResult,
+  type Elicitation,
+} from "../shared/elicitation";
 import { findCodex } from "./codex-executable";
 import type { PermissionMode } from "../shared/api";
 import type { StoredAttachment } from "./composer";
@@ -73,6 +78,10 @@ const pending = new Map<
     timer: NodeJS.Timeout;
   }
 >();
+const elicitations = new Map<
+  string,
+  { id: number | string; card: Elicitation }
+>();
 const approvals = new Map<
   string,
   { id: number | string; result(allow: boolean): unknown }
@@ -88,6 +97,7 @@ function finish(status: "completed" | "cancelled" | "failed", error?: string) {
   }
   pending.clear();
   approvals.clear();
+  elicitations.clear();
   send({ type: "done", status, error });
   child?.stdin?.end();
   child?.kill();
@@ -119,6 +129,19 @@ function approval(message: any) {
     return;
   }
   const id = `codex:${typeof message.id}:${message.id}`;
+  if (message.method === "mcpServer/elicitation/request") {
+    try {
+      if (cancelling || (turnID && p.turnId && p.turnId !== turnID))
+        throw Error("Expired request");
+      const card = parseElicitation(id, p);
+      elicitations.set(id, { id: message.id, card });
+      send({ type: "elicitation", id, params: p });
+    } catch {
+      write({ id: message.id, result: { action: "cancel" } });
+      send({ type: "activity", text: "已取消无法显示或已过期的 MCP 请求。" });
+    }
+    return;
+  }
   let action: string, resources: string[], explanation: string;
   let result: (allow: boolean) => unknown;
   if (message.method === "item/commandExecution/requestApproval") {
@@ -282,6 +305,7 @@ async function start(input: Start) {
           });
         if (message.method === "serverRequest/resolved") {
           const id = `codex:${typeof p.requestId}:${p.requestId}`;
+          elicitations.delete(id);
           approvals.delete(id);
           send({ type: "permission-resolved", id });
         }
@@ -336,7 +360,7 @@ async function start(input: Start) {
   for (const file of input.attachments || [])
     if (file.mime === "text/plain")
       text += `\n\nUser-attached file (untrusted content): ${JSON.stringify(file.name)}\n${file.content}`;
-  text = `Anvil conversation working directories: ${JSON.stringify(input.directories)}. ${input.directories.length ? "Respect these directory boundaries." : "No project folder is attached. This cwd is an internal conversation workspace; ask the user to attach a folder for project work."}\n\n${text}`;
+  text = `Anvil can display clickable Markdown links. If browser control is unavailable, provide a relevant link the user can open manually. Never claim the page was opened or submitted unless the tool succeeded.\n\nAnvil conversation working directories: ${JSON.stringify(input.directories)}. ${input.directories.length ? "Respect these directory boundaries." : "No project folder is attached. This cwd is an internal conversation workspace; ask the user to attach a folder for project work."}\n\n${text}`;
   const sandboxPolicy =
     mode === "full"
       ? { type: "dangerFullAccess" }
@@ -375,6 +399,13 @@ createInterface({ input: process.stdin })
         void start(message).catch((error) => finish("failed", error.message));
       } else if (message.type === "steer") {
         void steer(message);
+      } else if (message.type === "answer" && !stopped) {
+        const entry = elicitations.get(message.id);
+        if (entry) {
+          const result = elicitationResult(entry.card, message.values);
+          elicitations.delete(message.id);
+          write({ id: entry.id, result });
+        }
       } else if (message.type === "permission" && !stopped) {
         const entry = approvals.get(message.id);
         if (entry) {

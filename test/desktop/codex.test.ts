@@ -53,6 +53,12 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
  if(m.method==='turn/start') {
    reply({turn:{id:'turn-1'}});note('turn/started',{turn:{id:'turn-1'}});
    const text=m.params.input[0].text;
+   if(text.includes('MCP_DEMO')) {
+     const params = {threadId:'thread-1',turnId:'turn-1',serverName:'browser',message:'Continue?'};
+     if(text.includes('URL')) Object.assign(params,{mode:'url',url:text.includes('INVALID')?'file:///private/test':'https://example.org/authorize'});
+     else Object.assign(params,{mode:'form',requestedSchema:{type:'object',required:['confirm'],properties:{confirm:{type:'boolean'}}}});
+     send({id:0,method:'mcpServer/elicitation/request',params});return;
+   }
    if(text.includes('ASYNC_DEMO')) {
      const item={type:'agentMessage',id:'ask-1',delivery:'async',text:'Pick a task',questions:[{title:'Pick a task',options:['Review','Test']}]};
      note('item/started',{item});note('item/completed',{item});finish('completed');return;
@@ -63,6 +69,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
    if(method) {send({id:'approval-1',method,params:{threadId:'thread-1',turnId:'turn-1',itemId:'i1',command:'touch proof',cwd:process.cwd(),grantRoot:process.cwd(),permissions:{network:{enabled:true}}}});return;}
    note('item/agentMessage/delta',{itemId:'a1',delta:'hello '});note('item/agentMessage/delta',{itemId:'a1',delta:'world'});finish('completed');
  }
+ if(m.id===0 && m.result) { note('serverRequest/resolved',{requestId:0});note('item/agentMessage/delta',{itemId:'after',delta:'resumed'});finish('completed'); }
  if(m.id==='approval-1' && m.result) {note('serverRequest/resolved',{requestId:m.id});finish('completed');}
  if(m.method==='turn/interrupt') {reply({});finish('interrupted');}
  if(m.method==='turn/steer') {reply({turnId:'turn-1'});setTimeout(()=>finish('completed'),30);}
@@ -381,4 +388,76 @@ test("Codex forwards structured asynchronous questions even without text deltas"
     questions: [{ title: "Pick a task", options: ["Review", "Test"] }],
   });
   assert.equal(events.at(-1).status, "completed");
+});
+
+test("MCP requests wait in the active turn even with full access, then continue on all outcomes", async (t) => {
+  const f = fixture(t);
+  const prior = process.env.PATH;
+  process.env.PATH = f.root + path.delimiter + prior;
+  t.after(() => {
+    process.env.PATH = prior;
+  });
+  const agent = new Agent(
+    f.root,
+    path.join(f.root, "state"),
+    "/missing",
+    () => {},
+    {},
+    [],
+    10000,
+    { executable: process.execPath, args: workerArgs },
+  );
+  f.cleanup.push(() => agent.close());
+  const chat = agent.createConversation().id;
+  agent.setPermissionMode(chat, "full");
+  for (const [prompt, answers, result] of [
+    [
+      "MCP_DEMO",
+      ["accept", "false"],
+      { action: "accept", content: { confirm: false } },
+    ],
+    ["MCP_DEMO_URL", ["accept"], { action: "accept" }],
+    ["MCP_DEMO", ["decline"], { action: "decline" }],
+    ["MCP_DEMO_URL", ["cancel"], { action: "cancel" }],
+    ["MCP_DEMO_INVALID_URL", [], { action: "cancel" }],
+  ] as const) {
+    const task = agent.start(chat, prompt, [f.root], f.root, undefined, {
+      model: codexModel,
+      attachments: [],
+    });
+    const get = () => agent.list().find((t) => t.id === task.id)!;
+    const until = async (check: () => boolean) => {
+      for (let i = 0; i < 250; i++) {
+        if (check()) return;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      assert.fail("MCP turn did not progress");
+    };
+    if (answers.length) {
+      await until(() => !!get().elicitations?.length);
+      const card = get().elicitations![0];
+      assert.equal(card.server, "browser");
+      assert.equal(get().status, "running");
+      if (prompt.includes("URL"))
+        assert.equal(card.url, "https://example.org/authorize");
+      if (answers.length === 2)
+        assert.throws(() =>
+          agent.answerQuestions(task.id, card.id, ["accept", "maybe"]),
+        );
+      agent.answerQuestions(task.id, card.id, [...answers]);
+      assert.throws(() =>
+        agent.answerQuestions(task.id, card.id, [...answers]),
+      );
+    }
+    await until(() => get().status !== "running");
+    assert.equal(get().text, "resumed");
+    assert.equal(get().elicitations, undefined);
+    assert.deepEqual(
+      f
+        .requests()
+        .filter((m) => m.id === 0 && m.result)
+        .at(-1).result,
+      result,
+    );
+  }
 });

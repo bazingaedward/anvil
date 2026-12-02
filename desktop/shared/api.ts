@@ -128,6 +128,7 @@ export type AgentTask = {
     handoffRevision: number | null;
     sourceTaskID: string | null;
   };
+  elicitations?: import("./elicitation").Elicitation[];
   questions?: AgentQuestionGroup[];
   model?: ModelProfile;
   attachments?: Attachment[];

@@ -1,3 +1,4 @@
+import { parseElicitation, type Elicitation } from "../shared/elicitation";
 import { diagnostic, diagnosticState } from "./diagnostics";
 import { spawn } from "node:child_process";
 import { executionEnvironment, killProcessTree } from "./acceptance";
@@ -41,6 +42,7 @@ export type RuntimeEvent =
       summary?: string;
       status: "running" | "completed" | "failed";
     }
+  | { type: "elicitation"; card: Elicitation }
   | { type: "questions"; group: AgentQuestionGroup }
   | {
       type: "permission";
@@ -162,6 +164,8 @@ function decode(
       status: m.status,
       summary: m.summary,
     };
+  if (m.type === "elicitation")
+    return { type: "elicitation", card: parseElicitation(m.id, m.params) };
   if (m.type === "questions")
     return {
       type: "questions",
@@ -376,6 +380,13 @@ export function startRuntime(
               ...(event.type === "tool"
                 ? { toolID: event.id, tool: event.name, status: event.status }
                 : {}),
+              ...(event.type === "elicitation"
+                ? {
+                    requestID: event.card.id,
+                    server: event.card.server,
+                    mode: event.card.url ? "url" : "form",
+                  }
+                : {}),
               ...(event.type === "questions"
                 ? {
                     questionID: event.group.id,
@@ -399,7 +410,11 @@ export function startRuntime(
         if (event.type === "questions" && event.group.blocking)
           questions.add(event.group.id);
         if (event.type === "permission") permissions.add(event.permission.id);
-        if (event.type === "permission-resolved") permissions.delete(event.id);
+        if (event.type === "elicitation") questions.add(event.card.id);
+        if (event.type === "permission-resolved") {
+          permissions.delete(event.id);
+          questions.delete(event.id);
+        }
         options.onEvent(event, reply);
         if (event.type === "steering") {
           const entry = steering.get(event.id);

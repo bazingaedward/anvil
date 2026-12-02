@@ -35,10 +35,23 @@
         vision: true,
       };
       const image = { id: "image-1", name: "screen.png", mime: "image/png", size: 68 };
+      window.showMcpRequest = card => {
+        tasks[0].elicitations = [card];
+        tasks[0].updated++;
+        emit(tasks[0]);
+      };
       window.failSteer = false;
       const accountListeners=new Set();
       let accountConfig={extensions:{enabled:["playwright"],bindings:[],skills:[]}}, revision=1;
       window.anvil = {
+        answerQuestions: async (task, id, values) => {
+          window.calls.push({ type: "answer", id, values });
+          tasks[0].elicitations = [];
+          tasks[0].updated++;
+          emit(tasks[0]);
+          return tasks[0];
+        },
+        openExternalLink: async url => { window.calls.push({type:"open",url}); },
         accountStatus: async()=>({revision,config:structuredClone(accountConfig)}),
         extensionRepo: async()=>"example/project",
         githubIdentity: async()=>"alice",

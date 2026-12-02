@@ -7,6 +7,7 @@ import { TaskDuration, TaskProgress } from "./task-progress";
 import type { MemoryInput } from "../shared/memory";
 import { MarkdownResponse } from "./markdown-response";
 import { ContextDialog } from "./context-dialog";
+import { McpRequest } from "./mcp-request";
 import { AgentQuestions } from "./agent-questions";
 import { codexModel } from "../shared/providers";
 import { ModelPicker } from "./model-picker";
@@ -992,6 +993,18 @@ export function ConversationWorkspace({
                       text={task.text.slice(task.steering?.at(-1)?.offset || 0)}
                     />
                   )}
+                  {task.elicitations?.map((card) => (
+                    <McpRequest
+                      key={card.id}
+                      card={card}
+                      disabled={
+                        readOnly || managing || task.phase === "stopping"
+                      }
+                      onAnswer={(answers) =>
+                        window.anvil.answerQuestions(task.id, card.id, answers)
+                      }
+                    />
+                  ))}
                   {task.questions?.map((group) => (
                     <AgentQuestions
                       key={group.id}

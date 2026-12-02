@@ -204,3 +204,45 @@ test("permission and model controls share a row below the composer at both windo
   await model.click();
   await expect(page.getByRole("textbox", { name: "搜索模型" })).toBeVisible();
 });
+
+test("opening an MCP link waits for explicit completion and cancel works for incomplete forms", async ({
+  page,
+}) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("演示");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  const base = {
+    id: "codex:string:mcp",
+    server: "browser",
+    message: "请确认",
+    fields: [],
+  };
+  await page.evaluate((card) => (window as any).showMcpRequest(card), {
+    ...base,
+    url: "https://example.org/",
+  });
+  await page.getByRole("button", { name: "打开 example.org" }).click();
+  expect(
+    await page.evaluate(() => (window as any).calls.map((c: any) => c.type)),
+  ).toEqual(["start", "open"]);
+  await page.getByRole("button", { name: "已完成" }).click();
+  await expect(page.getByRole("region", { name: "MCP 交互请求" })).toHaveCount(
+    0,
+  );
+  await page.evaluate((card) => (window as any).showMcpRequest(card), {
+    ...base,
+    fields: [{ type: "string", key: "note", label: "备注", required: true }],
+  });
+  await page.getByRole("button", { name: "确认提交" }).click();
+  await expect(page.getByLabel("备注", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  expect(
+    await page.evaluate(() =>
+      (window as any).calls
+        .filter((c: any) => c.type === "answer")
+        .map((c: any) => c.values),
+    ),
+  ).toEqual([["accept"], ["cancel"]]);
+});

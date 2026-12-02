@@ -20,8 +20,11 @@ import type {
 import { ConversationStore, type StoredTask } from "./conversations";
 import { runAcceptance, validateAcceptance } from "./acceptance";
 
+import { elicitationResult, type Elicitation } from "../shared/elicitation";
+
 type RecordTask = StoredTask;
 type Active = {
+  elicitations?: Map<string, Elicitation>;
   extensions?: TaskExtensions;
   attachments?: StoredAttachment[];
   managedProxy?: string;
@@ -351,6 +354,12 @@ export class Agent {
             : group.answer,
         };
       });
+    if (
+      task.status === "running" &&
+      this.active?.task === task &&
+      this.active.elicitations?.size
+    )
+      view.elicitations = [...this.active.elicitations.values()];
     return view;
   }
   list() {
@@ -592,6 +601,24 @@ export class Agent {
     answers: unknown,
     managedProxy?: string,
   ) {
+    const active = this.active;
+    const card = active?.elicitations?.get(questionID);
+    if (
+      card &&
+      active?.task.id === taskID &&
+      active.runtime &&
+      !active.abort.signal.aborted &&
+      active.task.status === "running"
+    ) {
+      elicitationResult(card, answers);
+      active.runtime.answer(questionID, answers as string[]);
+      active.elicitations!.delete(questionID);
+      active.task.activity = active.elicitations!.size
+        ? "等待你处理 MCP 请求"
+        : "已回复 MCP 请求，继续执行…";
+      this.publish(active.task);
+      return this.view(active.task);
+    }
     const source = this.tasks.find((task) => task.id === taskID);
     const group = source?.questions?.find((item) => item.id === questionID);
     if (
@@ -685,9 +712,11 @@ export class Agent {
         ? setInterval(
             () => {
               const now = Date.now();
-              const waiting = task.questions?.some(
-                (group) => group.blocking && !group.answer,
-              );
+              const waiting =
+                active.elicitations?.size ||
+                task.questions?.some(
+                  (group) => group.blocking && !group.answer,
+                );
               if (!waiting) remaining -= now - checked;
               checked = now;
               if (remaining > 0 || waiting) return;
@@ -942,7 +971,20 @@ export class Agent {
               });
               break;
             }
+            case "elicitation":
+              if (!managed) throw Error("Unexpected MCP interaction");
+              (active.elicitations ??= new Map()).set(
+                event.card.id,
+                event.card,
+              );
+              task.activity = "等待你处理 MCP 请求";
+              break;
             case "permission-resolved":
+              if (
+                active.elicitations?.delete(event.id) &&
+                !active.elicitations.size
+              )
+                task.activity = "Codex · Working…";
               task.permissions = task.permissions.filter(
                 (p) => p.id !== event.id,
               );
@@ -1025,7 +1067,10 @@ export class Agent {
         error: result.error ? this.redact(result.error) : undefined,
       };
     } finally {
-      if (active.runtime === runtime) active.runtime = undefined;
+      if (active.runtime === runtime) {
+        active.elicitations?.clear();
+        active.runtime = undefined;
+      }
     }
   }
   reply(taskID: string, permissionID: string, allow: boolean) {
