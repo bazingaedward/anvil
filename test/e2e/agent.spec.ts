@@ -88,6 +88,7 @@ test("real agent streams, requests permission, resumes context, cancels and rest
       .getByRole("button", { name: "Add local folder…", exact: true })
       .click();
     await expect(page.getByLabel("Attached folders")).toHaveText("1");
+    await page.getByLabel("权限模式", { exact: true }).selectOption("ask");
     await input.fill(
       "Use the shell tool to print the current directory. Do not use any other tools.",
     );

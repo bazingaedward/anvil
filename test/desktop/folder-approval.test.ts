@@ -27,6 +27,7 @@ test("runtime requests use conversation grants and revocation stops the active t
   );
   try {
     const chat = agent.createConversation();
+    agent.setPermissionMode(chat.id, "ask");
     agent.grantFolders(chat.id, [root]);
     agent.start(chat.id, "Read");
     for (let i = 0; i < 150 && !agent.list()[0].permissions.length; i++)

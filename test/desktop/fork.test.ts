@@ -5,13 +5,13 @@ import path from "node:path";
 import os from "node:os";
 import { ConversationStore } from "../../desktop/main/conversations";
 import { Agent } from "../../desktop/main/agent";
-test("fork copies exactly the chosen prefix without sharing runtime session or full-access permission", async (t) => {
+test("fork copies exactly the chosen prefix with default permissions and an independent runtime session", async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "anvil-fork-"));
   const storage = path.join(root, "state");
   const store = new ConversationStore(storage);
   const source = store.create();
   store.grantFolders(source.id, [root]);
-  store.setPermissionMode(source.id, "full");
+  store.setPermissionMode(source.id, "ask");
   for (let i = 0; i < 3; i++)
     store.saveTask({
       id: `task-${i}`,
@@ -26,7 +26,8 @@ test("fork copies exactly the chosen prefix without sharing runtime session or f
     });
   const fork = store.fork("task-1");
   assert.deepEqual(fork.folders, [root]);
-  assert.equal(fork.permissionMode, "ask");
+  assert.equal(fork.permissionMode, "full");
+  assert.equal(store.get(source.id).permissionMode, "ask");
   const records = store
     .tasks()
     .filter((task) => task.conversationID === fork.id);

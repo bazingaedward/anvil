@@ -12,7 +12,7 @@ import { AgentQuestions } from "./agent-questions";
 import { codexModel } from "../shared/providers";
 import { ModelPicker } from "./model-picker";
 import { useComposerDraft } from "./composer-draft";
-import type { ModelProfile, Attachment } from "../shared/api";
+import { defaultPermissionMode, type ModelProfile, type Attachment } from "../shared/api";
 import { ReviewWorkspace } from "./review-workspace";
 import { ConversationRow } from "./conversation-row";
 import {
@@ -320,6 +320,7 @@ export function ConversationWorkspace({
       created: 0,
       updated: 0,
     } as Conversation);
+  const permissionMode = draft.permissionMode ?? defaultPermissionMode;
   const [expandedText, setExpandedText] = useState(false);
   const expansionChat = useRef(selected);
   const sentFolders =
@@ -1369,7 +1370,7 @@ export function ConversationWorkspace({
               </div>
               <div className="composer-settings">
                 <label
-                  className={`permission-control ${draft.permissionMode === "full" ? "full-access" : ""}`}
+                  className={`permission-control ${permissionMode === "full" ? "full-access" : ""}`}
                 >
                   <Shield size={17} />
                   <select
@@ -1380,7 +1381,7 @@ export function ConversationWorkspace({
                         ? "Codex：逐次询问使用只读沙箱，额外权限需审批；自动模式允许沙箱内命令和工作区修改，额外权限需审批；完全访问不使用沙箱或审批。Codex 可能读取附加目录之外的文件。"
                         : "逐次询问：编辑和命令需确认。自动模式：允许授权范围内的文件修改，命令及未知操作需确认。完全访问：允许所有工具操作。"
                     }
-                    value={draft.permissionMode || "ask"}
+                    value={permissionMode}
                     disabled={readOnly || sending || !!running || managing}
                     onChange={(event) =>
                       void changePermissionMode(

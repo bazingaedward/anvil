@@ -170,6 +170,7 @@ export type AcceptanceRun = {
   error?: string;
 };
 export type PermissionMode = "ask" | "auto" | "full";
+export const defaultPermissionMode: PermissionMode = "full";
 export type ConversationGroup = {
   id: string;
   name: string;

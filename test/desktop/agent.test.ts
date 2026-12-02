@@ -34,8 +34,10 @@ test("agent owns task state, validates permission replies, and persists only pub
     assert.fail("Timed out");
   };
   try {
-    const task = agent.start("chat", "Read proof");
-    assert.throws(() => agent.start("chat", "other"), /current task/);
+    const chat = agent.createConversation().id;
+    agent.setPermissionMode(chat, "ask");
+    const task = agent.start(chat, "Read proof");
+    assert.throws(() => agent.start(chat, "other"), /current task/);
     await until(() => events.some((t) => t.permissions.length === 1));
     assert.throws(
       () => agent.reply(task.id, "wrong", true),

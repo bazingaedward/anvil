@@ -1,3 +1,4 @@
+import { defaultPermissionMode } from "../shared/api";
 import { MemoryStore } from "./memory";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
@@ -176,7 +177,7 @@ export class ConversationStore {
       permissionMode:
         (this.db
           .prepare("SELECT mode FROM permission_modes WHERE conversation_id=?")
-          .get(row.id)?.mode as PermissionMode) || "ask",
+          .get(row.id)?.mode as PermissionMode | undefined) ?? defaultPermissionMode,
       folders: this.db
         .prepare(
           "SELECT root FROM folder_grants WHERE conversation_id=? ORDER BY rowid",

@@ -79,9 +79,10 @@ test("folder authorization survives restart, is per-conversation and cannot be s
     const a = store.create(),
       b = store.create();
     assert.deepEqual(a.folders, []);
-    assert.equal(a.permissionMode, "ask");
+    assert.equal(a.permissionMode, "full");
     store.setPermissionMode(a.id, "auto");
-    assert.equal(store.get(b.id).permissionMode, "ask");
+    assert.equal(store.get(b.id).permissionMode, "full");
+    store.setPermissionMode(b.id, "ask");
     assert.throws(
       () => store.update(b.id, { permissionMode: "full" } as any),
       /Unknown/,
@@ -101,6 +102,7 @@ test("folder authorization survives restart, is per-conversation and cannot be s
     store = new ConversationStore(root);
     assert.deepEqual(store.get(a.id).folders, [root]);
     assert.equal(store.get(a.id).permissionMode, "auto");
+    assert.equal(store.get(b.id).permissionMode, "ask");
     store.revokeFolder(a.id, root);
     assert.deepEqual(store.get(a.id).folders, []);
   } finally {

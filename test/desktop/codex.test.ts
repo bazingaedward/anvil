@@ -57,6 +57,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
      const params = {threadId:'thread-1',turnId:'turn-1',serverName:'browser',message:'Continue?'};
      if(text.includes('URL')) Object.assign(params,{mode:'url',url:text.includes('INVALID')?'file:///private/test':'https://example.org/authorize'});
      else Object.assign(params,{mode:'form',requestedSchema:{type:'object',required:['confirm'],properties:{confirm:{type:'boolean'}}}});
+     if(text.includes('CHROME')) Object.assign(params,{mode:'form',serverName:'cua_repl',message:'Allow Computer Use to use "Google Chrome"?',requestedSchema:{type:'object',properties:{}},_meta:{codex_approval_kind:'mcp_tool_call',connector_id:'computer-use',tool_name:'get_app_state',tool_params:{app:text.includes('OTHER')?'com.apple.Safari':'com.google.Chrome'}}});
      send({id:0,method:'mcpServer/elicitation/request',params});return;
    }
    if(text.includes('ASYNC_DEMO')) {
@@ -359,6 +360,7 @@ test("managed tasks run without an API runtime/key, persist sessions, isolate ba
   );
   f.cleanup.push(() => restored.close());
   assert.throws(() => restored.start("chat", "switch"), /new chat or fork/);
+  restored.setPermissionMode("chat", "ask");
   const pending = restored.start(
     "chat",
     "ASK_COMMAND",
@@ -409,7 +411,6 @@ test("MCP requests wait in the active turn even with full access, then continue 
   );
   f.cleanup.push(() => agent.close());
   const chat = agent.createConversation().id;
-  agent.setPermissionMode(chat, "full");
   for (const [prompt, answers, result] of [
     [
       "MCP_DEMO",
@@ -420,7 +421,12 @@ test("MCP requests wait in the active turn even with full access, then continue 
     ["MCP_DEMO", ["decline"], { action: "decline" }],
     ["MCP_DEMO_URL", ["cancel"], { action: "cancel" }],
     ["MCP_DEMO_INVALID_URL", [], { action: "cancel" }],
+    ["MCP_DEMO_CHROME", ["decline"], { action: "decline" }],
+    ["MCP_DEMO_CHROME_TRUST", [], { action: "accept", content: {} }],
+    ["MCP_DEMO_CHROME_TRUST_OTHER", ["cancel"], { action: "cancel" }],
   ] as const) {
+    if (prompt === "MCP_DEMO_CHROME") agent.setPermissionMode(chat, "ask");
+    if (prompt === "MCP_DEMO_CHROME_TRUST") agent.setPermissionMode(chat, "full");
     const task = agent.start(chat, prompt, [f.root], f.root, undefined, {
       model: codexModel,
       attachments: [],
@@ -436,7 +442,7 @@ test("MCP requests wait in the active turn even with full access, then continue 
     if (answers.length) {
       await until(() => !!get().elicitations?.length);
       const card = get().elicitations![0];
-      assert.equal(card.server, "browser");
+      assert.equal(card.server, prompt.includes("CHROME") ? "cua_repl" : "browser");
       assert.equal(get().status, "running");
       if (prompt.includes("URL"))
         assert.equal(card.url, "https://example.org/authorize");

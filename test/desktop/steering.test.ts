@@ -53,8 +53,11 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
       [script],
     );
   const agent = create();
+  const chat = agent.createConversation().id;
+  agent.setPermissionMode(chat, "ask");
   return {
     agent,
+    chat,
     create,
     root,
     async close() {
@@ -72,7 +75,7 @@ const options = {
 test("steering reaches the active runtime without a second task, with receipt, attachments and persistent history", async () => {
   const f = fixture();
   try {
-    const first = f.agent.start("chat", "initial");
+    const first = f.agent.start(f.chat, "initial");
     await until(() => f.agent.list()[0].permissions.length === 1);
     await f.agent.steer(first.id, "change direction", [
       {
@@ -112,9 +115,9 @@ test("steering reaches the active runtime without a second task, with receipt, a
 test("queue waits, resumes the latest session, and can cancel individual entries or all on stop", async () => {
   const f = fixture();
   try {
-    const first = f.agent.start("chat", "initial");
+    const first = f.agent.start(f.chat, "initial");
     const second = f.agent.start(
-      "chat",
+      f.chat,
       "second",
       [],
       undefined,
@@ -122,7 +125,7 @@ test("queue waits, resumes the latest session, and can cancel individual entries
       options,
     );
     const third = f.agent.start(
-      "chat",
+      f.chat,
       "third",
       [],
       undefined,
@@ -138,7 +141,7 @@ test("queue waits, resumes the latest session, and can cancel individual entries
     assert.equal(f.agent.list()[1].text, "resumed:session-first");
     assert.equal(f.agent.list()[2].status, "cancelled");
     const fourth = f.agent.start(
-      "chat",
+      f.chat,
       "fourth",
       [],
       undefined,
@@ -159,9 +162,9 @@ test("queue waits, resumes the latest session, and can cancel individual entries
 test("unacknowledged steering rejects on exit and queued work is cancelled on restart", async () => {
   const f = fixture();
   try {
-    const first = f.agent.start("chat", "initial");
+    const first = f.agent.start(f.chat, "initial");
     const queued = f.agent.start(
-      "chat",
+      f.chat,
       "queued",
       [],
       undefined,

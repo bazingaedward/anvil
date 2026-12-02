@@ -8,7 +8,7 @@ import {
   type Elicitation,
 } from "../shared/elicitation";
 import { findCodex } from "./codex-executable";
-import type { PermissionMode } from "../shared/api";
+import { defaultPermissionMode, type PermissionMode } from "../shared/api";
 import type { StoredAttachment } from "./composer";
 
 type Start = {
@@ -119,7 +119,7 @@ function rpc(method: string, params: unknown): Promise<any> {
     write({ id, method, params });
   });
 }
-function approval(message: any) {
+function approval(message: any, allowGoogleChrome: boolean) {
   const p = message.params || {};
   if (p.threadId !== threadID) {
     write({
@@ -134,6 +134,22 @@ function approval(message: any) {
       if (cancelling || (turnID && p.turnId && p.turnId !== turnID))
         throw Error("Expired request");
       const card = parseElicitation(id, p);
+      const meta = p._meta;
+      if (
+        allowGoogleChrome &&
+        card.server === "cua_repl" &&
+        p.mode === "form" &&
+        !card.fields.length &&
+        card.message === 'Allow Computer Use to use "Google Chrome"?' &&
+        meta?.codex_approval_kind === "mcp_tool_call" &&
+        meta.connector_id === "computer-use" &&
+        meta.tool_name === "get_app_state" &&
+        meta.tool_params?.app === "com.google.Chrome" &&
+        Object.keys(meta.tool_params).length === 1
+      ) {
+        write({ id: message.id, result: elicitationResult(card, ["accept"]) });
+        return;
+      }
       elicitations.set(id, { id: message.id, card });
       send({ type: "elicitation", id, params: p });
     } catch {
@@ -186,6 +202,7 @@ function approval(message: any) {
   });
 }
 async function start(input: Start) {
+  const mode = input.permissionMode ?? defaultPermissionMode;
   const env = executionEnvironment();
   for (const key of [
     "HTTP_PROXY",
@@ -227,7 +244,7 @@ async function start(input: Start) {
             ),
           );
         else entry.resolve(message.result);
-      } else if (message.id !== undefined) approval(message);
+      } else if (message.id !== undefined) approval(message, mode === "full");
       else if (p.threadId === threadID) {
         if (message.method === "turn/started") {
           turnID = p.turn.id;
@@ -336,7 +353,6 @@ async function start(input: Start) {
     throw new Error(
       "Sign in to Codex with ChatGPT first: run codex login in Terminal. Anvil will not use API-key billing for this backend.",
     );
-  const mode = input.permissionMode || "ask";
   const approvalPolicy = mode === "full" ? "never" : "on-request";
   const sandbox =
     mode === "full"
