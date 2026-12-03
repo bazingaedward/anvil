@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Pin,
+  LoaderCircle,
   Folder,
   ChevronRight,
   ChevronDown,
@@ -269,7 +270,18 @@ export function ConversationRow({
               ))}
             {pinned && <Pin size={13} />}
             <span>{title}</span>
-            {running && <span className="activity-dot" aria-label="运行中" />}
+            {running && (
+              <LoaderCircle
+                className="conversation-running-icon"
+                size={16}
+                strokeWidth={2.75}
+                role="img"
+                aria-label="进行中"
+                aria-hidden={false}
+              >
+                <title>进行中</title>
+              </LoaderCircle>
+            )}
           </button>
           <button
             ref={trigger}

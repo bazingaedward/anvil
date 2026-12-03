@@ -436,3 +436,19 @@ test("opens a local design document from an answer and reports a missing link", 
   await page.getByRole("link", { name: "旧文档" }).click();
   await expect(page.getByRole("alert")).toContainText("文档不存在");
 });
+
+test("the sidebar marks only the running chat, including when reading another chat", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html?archive");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("运行任务");
+  await input.press("Enter");
+  const icon = page.getByRole("img", { name: "进行中" });
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveCSS("animation-name", "icon-spin");
+  await page.getByRole("button", { name: "Echo project", exact: true }).click();
+  await expect(page.locator(".conversation-row:not(.selected)").getByRole("img", { name: "进行中" })).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(icon).toHaveCSS("animation-name", "none");
+  await page.evaluate(() => (window as any).finishResponse());
+  await expect(icon).toHaveCount(0);
+});

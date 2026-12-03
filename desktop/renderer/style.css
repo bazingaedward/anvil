@@ -1214,12 +1214,8 @@ kbd {
 .send-button:hover:not(:disabled) {
   background: #ffffff;
 }
-.draft-item > .activity-dot {
-  flex: 0 0 5px;
-  width: 5px;
-  height: 5px;
-  background: #bdbdbd;
-  border-radius: 50%;
+.conversation-running-icon {
+  color: #8abaff;
 }
 .draft-notice {
   text-align: center;
@@ -1886,18 +1882,20 @@ kbd {
 .graph-more {
   margin: 12px 24px;
 }
-.review-spinning {
+.review-spinning,
+.conversation-running-icon {
   transform-box: view-box;
   transform-origin: center;
-  animation: review-spin 1s linear infinite;
+  animation: icon-spin 1s linear infinite;
 }
-@keyframes review-spin {
+@keyframes icon-spin {
   to {
     transform: rotate(360deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .review-spinning {
+  .review-spinning,
+  .conversation-running-icon {
     animation: none;
   }
 }
