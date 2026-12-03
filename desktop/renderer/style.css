@@ -3219,6 +3219,7 @@ kbd {
 .markdown-table th,.markdown-table td { padding:8px 12px; border-bottom:1px solid #3c3c3c; text-align:left; }
 .markdown-table th { background:#262626; }
 .context-dialog { width:min(600px,85vw); max-height:82vh; overflow:auto; background:#242424; color:#ddd; border:1px solid #444; border-radius:14px; padding:22px; }
+.context-dialog.linked-document { width: min(820px, 88vw); overflow-wrap: anywhere; }
 .context-dialog::backdrop { background:#0008; }
 .context-dialog header { display:flex; align-items:center; justify-content:space-between; }
 .context-dialog h2 { margin:0; font-size: calc(var(--ui-font-size) + 5px); }

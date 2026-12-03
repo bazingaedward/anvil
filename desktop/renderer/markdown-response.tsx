@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
-import Markdown from "react-markdown";
+import { Check, Copy, X } from "lucide-react";
+import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ErrorToast } from "./error-toast";
 
@@ -51,26 +51,56 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
-export function MarkdownResponse({ text }: { text: string }) {
+export function MarkdownResponse({
+  text,
+  taskID,
+}: {
+  text: string;
+  taskID?: string;
+}) {
+  const [document, setDocument] = useState<{ name: string; content: string }>();
+  const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (document) dialog.current?.showModal();
+  }, [document]);
+  async function open(href: string) {
+    try {
+      if (/^https?:\/\//i.test(href)) await window.anvil.openExternalLink(href);
+      else if (taskID)
+        setDocument(await window.anvil.readLinkedDocument(taskID, href));
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
   return (
     <div className="agent-response markdown-response">
       <Markdown
         remarkPlugins={[remarkGfm]}
         skipHtml
+        urlTransform={(value, key) =>
+          key === "href" && /^(file:\/\/|[a-z]:[\\/])/i.test(value)
+            ? value
+            : defaultUrlTransform(value)
+        }
         components={{
           pre: CodeBlock,
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              onClick={(event) => {
-                event.preventDefault();
-                if (href && /^https?:\/\//i.test(href))
-                  void window.anvil.openExternalLink(href).catch(() => {});
-              }}
-            >
-              {children}
-            </a>
-          ),
+          a: ({ href, children }) =>
+            href &&
+            (/^https?:\/\//i.test(href) ||
+              (taskID && /\.(md|markdown)(?:[?#].*)?$/i.test(href))) ? (
+              <a
+                href={href}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void open(href);
+                }}
+              >
+                {children}
+              </a>
+            ) : (
+              <span>{children}</span>
+            ),
           img: ({ alt }) => <span>{alt || "图片"}</span>,
           table: ({ children }) => (
             <div className="markdown-table">
@@ -81,6 +111,27 @@ export function MarkdownResponse({ text }: { text: string }) {
       >
         {text}
       </Markdown>
+      {document && (
+        <dialog
+          ref={dialog}
+          className="context-dialog linked-document"
+          aria-label={document.name}
+          onClose={() => setDocument(undefined)}
+        >
+          <header>
+            <strong>{document.name}</strong>
+            <button
+              autoFocus
+              aria-label="关闭文档预览"
+              onClick={() => dialog.current?.close()}
+            >
+              <X size={18} />
+            </button>
+          </header>
+          <MarkdownResponse text={document.content} />
+        </dialog>
+      )}
+      <ErrorToast message={error} onDismiss={() => setError("")} />
     </div>
   );
 }

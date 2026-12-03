@@ -48,10 +48,10 @@ export function TurnResponse({
     block.folded ? (
       <details key={block.start} className="turn-commentary">
         <summary>过程说明</summary>
-        <MarkdownResponse text={block.text} />
+        <MarkdownResponse text={block.text} taskID={task.id} />
       </details>
     ) : (
-      <MarkdownResponse key={block.start} text={block.text} />
+      <MarkdownResponse key={block.start} text={block.text} taskID={task.id} />
     ),
   );
 }

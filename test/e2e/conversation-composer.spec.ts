@@ -418,3 +418,21 @@ test("public progress stays live and only the final answer is copied after compl
   await expect(page.locator(".turn-commentary")).toHaveCount(0);
   await expect(page.getByText(progress, { exact: true })).toBeVisible();
 });
+
+test("opens a local design document from an answer and reports a missing link", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("生成设计文档");
+  await input.press("Enter");
+  await expect(page.locator(".agent-task")).toHaveCount(1);
+  await page.evaluate(() => (window as any).finishResponse({
+    text: "[设计文档](/project/docs/design.md) · [旧文档](docs/missing.md)",
+  }));
+  await page.getByRole("link", { name: "设计文档" }).click();
+  const preview = page.getByRole("dialog", { name: "design.md" });
+  await expect(preview.getByRole("heading", { name: "项目设计" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await page.getByRole("link", { name: "旧文档" }).click();
+  await expect(page.getByRole("alert")).toContainText("文档不存在");
+});

@@ -7,6 +7,8 @@ import { codexModel } from "../shared/providers";
 import { validateQuestionAnswers } from "./agent-questions";
 import { allowsOperation, allowsMemoryOperation } from "./folder-access";
 import { startRuntime, type RuntimeRun, type RuntimeResult } from "./runtime";
+import { Workspace } from "./workspace";
+import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -366,6 +368,37 @@ export class Agent {
       view.elicitations = [...this.active.elicitations.values()];
     return view;
   }
+  async readLinkedDocument(taskID: string, href: string) {
+    const task = this.tasks.find(item => item.id === taskID);
+    if (!task || typeof href !== "string" || href.length > 8192)
+      throw Error("无效的文档链接。");
+    const location = href.split(/[?#]/, 1)[0];
+    const file = /^file:/i.test(location) ? fileURLToPath(location) : decodeURIComponent(location);
+    if (!/\.(md|markdown)$/i.test(file) || file.includes("\0"))
+      throw Error("请选择 Markdown 文档。");
+    const roots = this.store.get(task.conversationID).folders || [];
+    const privateRoot = this.privateWorkspace(task.conversationID);
+    const cwd = task.directory || roots[0] || privateRoot;
+    const target = path.resolve(cwd, file);
+    for (const root of [...roots, privateRoot]) {
+      const relative = path.relative(root, target);
+      if (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) continue;
+      const workspace = await Workspace.open(root);
+      if (workspace.root !== root) throw Error("工作目录已改变，请重新选择。");
+      try {
+        const document = await workspace.read(relative);
+        return { name: path.basename(target), content: document.content };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT")
+          throw Error(`找不到文档：${target}`);
+        throw error;
+      }
+    }
+    throw Error("文档位于当前会话的工作目录之外。");
+  }
+  private privateWorkspace(conversationID: string) {
+    return path.join(this.storage, "workspaces", createHash("sha256").update(conversationID).digest("hex"));
+  }
   list() {
     return this.tasks.map((task) => this.view(task));
   }
@@ -460,11 +493,7 @@ export class Agent {
     // The worker moves the existing SDK session when folders change.
     const directory = directories.length
       ? activeDirectory
-      : path.join(
-          this.storage,
-          "workspaces",
-          createHash("sha256").update(conversationID).digest("hex"),
-        );
+      : this.privateWorkspace(conversationID);
     if (!directories.length) mkdirSync(directory, { recursive: true });
     const task: RecordTask = {
       id: randomUUID(),

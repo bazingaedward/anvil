@@ -5,6 +5,7 @@ import {
   mkdirSync,
   writeFileSync,
   readFileSync,
+  realpathSync,
   rmSync,
 } from "node:fs";
 import path from "node:path";
@@ -339,6 +340,34 @@ test("a restarted agent resumes the stored SDK session after conversation metada
     );
     assert.equal(agent.conversations().conversations[0].title, "Renamed");
     assert.ok(agent.list().every((t) => !("sessionID" in t)));
+  } finally {
+    await agent.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("document links in saved replies resolve against their task and current folder grants", async () => {
+  const root = realpathSync(temp());
+  const project = path.join(root, "project");
+  mkdirSync(project);
+  const file = path.join(project, "设计 文档.md");
+  writeFileSync(file, "# Design");
+  const store = new ConversationStore(root);
+  const chat = store.create();
+  store.grantFolders(chat.id, [project]);
+  store.saveTask({ ...task("reply", chat.id), directory: project });
+  store.close();
+  const agent = new Agent(project, root, "", () => {}, {});
+  try {
+    for (const href of [file, encodeURI("设计 文档.md")])
+      assert.deepEqual(await agent.readLinkedDocument("reply", href), {
+        name: "设计 文档.md", content: "# Design",
+      });
+    await assert.rejects(agent.readLinkedDocument("reply", "../outside.md"), /之外/);
+    await assert.rejects(agent.readLinkedDocument("reply", "missing.md"), /找不到文档/);
+    await agent.revokeFolder(chat.id, project);
+    await assert.rejects(agent.readLinkedDocument("reply", file), /之外/);
   } finally {
     await agent.close();
     rmSync(root, { recursive: true, force: true });

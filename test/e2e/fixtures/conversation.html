@@ -78,6 +78,10 @@
           return tasks[0];
         },
         copyText: async text => { window.calls.push({type:"copy",text}); },
+        readLinkedDocument: async (id, href) => {
+          if (href !== "/project/docs/design.md" || id !== tasks[0].id) throw Error("文档不存在");
+          return { name: "design.md", content: "# 项目设计" };
+        },
         openExternalLink: async url => { window.calls.push({type:"open",url}); },
         accountStatus: async()=>({revision,config:structuredClone(accountConfig)}),
         extensionRepo: async()=>"example/project",
