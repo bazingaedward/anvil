@@ -329,9 +329,11 @@ test("grouped questions preserve answers while paging and submit once in questio
   await submit.click();
   await expect(card.getByText("已回答")).toBeVisible();
   expect(await answers()).toEqual([{ type: "answer", id: "ask-2", values: ["详情页", ["视频", "搜索"]] }]);
-  await page.evaluate(() => (window as any).showQuestions([{title: "备注"}]));
+  await page.evaluate(() => (window as any).showQuestions([{title: "备注"}], false));
   await expect(next).toHaveCount(0);
   await expect(back).toHaveCount(0);
   await card.getByRole("textbox").fill("完成");
   await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(card.getByText("已回答")).toBeVisible();
 });

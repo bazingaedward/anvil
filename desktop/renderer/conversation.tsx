@@ -1034,7 +1034,7 @@ export function ConversationWorkspace({
                         sending ||
                         (group.blocking
                           ? task.status !== "running"
-                          : !!running) ||
+                          : !!running && (running.id !== task.id || running.phase === "stopping")) ||
                         managing
                       }
                       onAnswer={async (values) => {

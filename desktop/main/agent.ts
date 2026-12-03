@@ -24,6 +24,7 @@ import { elicitationResult, type Elicitation } from "../shared/elicitation";
 
 type RecordTask = StoredTask;
 type Active = {
+  pendingQuestionAnswers?: Set<string>;
   elicitations?: Map<string, Elicitation>;
   extensions?: TaskExtensions;
   attachments?: StoredAttachment[];
@@ -629,9 +630,9 @@ export class Agent {
       (!group.blocking && source.model?.id !== codexModel.id)
     )
       throw new Error("This question is no longer available in this chat.");
+    if (group.answer || (active?.task === source && active.pendingQuestionAnswers?.has(group.id)))
+      throw new Error("This question has already been answered.");
     if (group.blocking) {
-      if (group.answer)
-        throw new Error("This question has already been answered.");
       if (
         this.active?.task.id !== source.id ||
         source.status !== "running" ||
@@ -663,6 +664,20 @@ export class Agent {
     const prompt = group.questions
       .map((question, index) => `${question.title}\n${values[index]}`)
       .join("\n\n");
+    if (active?.task === source && source.status === "running") {
+      if (!active.runtime || active.abort.signal.aborted || this.store.get(source.conversationID).archived)
+        throw new Error("当前任务暂时无法接收回答，请稍后重试。");
+      (active.pendingQuestionAnswers ??= new Set()).add(group.id);
+      return active.runtime.steer(
+        randomUUID(),
+        `The user is answering your asynchronous question (message ID ${JSON.stringify(group.id)}):\n\n${prompt}`,
+        [],
+      ).then(() => {
+        group.answer = { values, taskID: source.id };
+        this.publish(source);
+        return this.view(source);
+      }).finally(() => active.pendingQuestionAnswers?.delete(group.id));
+    }
     const reply = this.start(
       source.conversationID,
       prompt,
@@ -1001,6 +1016,7 @@ export class Agent {
                 (item) => item.id === group.id,
               );
               if (previous >= 0) {
+                if (task.questions[previous].answer || active.pendingQuestionAnswers?.has(group.id)) return;
                 if (
                   JSON.stringify(task.questions[previous]) ===
                   JSON.stringify(group)

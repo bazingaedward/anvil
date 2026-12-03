@@ -56,7 +56,11 @@ test("async questions survive completion/restart, deduplicate events, resume the
     script,
     `const fs=require('node:fs');const send=m=>console.log(JSON.stringify(m));
 require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
- const m=JSON.parse(line);if(m.type==='cancel')process.exit(0);if(m.type!=='start')return;
+ const m=JSON.parse(line);if(m.type==='cancel')process.exit(0);if(m.type==='steer'){
+   fs.writeFileSync(${JSON.stringify(path.join(root,"steer.txt"))},m.text);
+   send({type:'steering',id:m.id,status:m.text.includes('reject-this')?'failed':'delivered'});
+   return;
+ }if(m.type!=='start')return;
  fs.appendFileSync(${JSON.stringify(path.join(root, "requests.jsonl"))},JSON.stringify(m)+'\\n');
  send({type:'session',id:m.sessionID||'native-thread'});
  if(m.text.endsWith('demo')||m.text.endsWith('waiting')){
@@ -112,7 +116,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
     /archived/,
   );
   agent.updateConversation("chat", { archived: false });
-  const reply = agent.answerQuestions(first.id, "ask-1", [
+  const reply = await agent.answerQuestions(first.id, "ask-1", [
     "Something else",
     "Details",
   ]);
@@ -149,10 +153,14 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
   const pending = start("live", "waiting");
   for (let i = 0; i < 300 && !agent.list().at(-1)?.questions?.length; i++)
     await new Promise((r) => setTimeout(r, 20));
-  assert.throws(
-    () => agent.answerQuestions(pending.id, "ask-1", ["Review", "Details"]),
-    /current task/,
-  );
+  await assert.rejects(async () => agent.answerQuestions(pending.id, "ask-1", ["Review", "reject-this"]));
+  assert.equal(agent.list().at(-1)?.questions?.[0].answer, undefined);
+  const delivery = agent.answerQuestions(pending.id, "ask-1", ["Review", "Details"]);
+  assert.throws(() => agent.answerQuestions(pending.id, "ask-1", ["Review", "Details"]), /already been answered/);
+  assert.equal((await delivery).id, pending.id);
+  assert.equal(agent.list().at(-1)?.status, "running");
+  assert.deepEqual(agent.list().at(-1)?.questions?.[0].answer?.values, ["Review", "Details"]);
+  assert.match(readFileSync(path.join(root, "steer.txt"), "utf8"), /ask-1[\s\S]+What next\?\nReview/);
   agent.cancel(pending.id);
   await wait(agent);
   await agent.deleteConversation("live");
@@ -201,7 +209,7 @@ if(m.type==='cancel')process.exit(0);
       () => agent.answerQuestions(task.id, "form-1", [[], "custom"]),
       /Answer every/,
     );
-    const reply = agent.answerQuestions(task.id, "form-1", [
+    const reply = await agent.answerQuestions(task.id, "form-1", [
       ["A", "B"],
       "custom",
     ]);
