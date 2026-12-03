@@ -44,6 +44,11 @@
         vision: true,
       };
       const image = { id: "image-1", name: "screen.png", mime: "image/png", size: 68 };
+      window.showQuestions = questions => {
+        tasks[0].questions = [{ id: "ask-" + questions.length, blocking: true, questions }];
+        tasks[0].updated++;
+        emit(tasks[0]);
+      };
       window.showMcpRequest = card => {
         tasks[0].elicitations = [card];
         tasks[0].updated++;
@@ -56,6 +61,7 @@
       window.anvil = {
         answerQuestions: async (task, id, values) => {
           window.calls.push({ type: "answer", id, values });
+          if (tasks[0].questions?.[0]?.id === id) tasks[0].questions[0].answer = { values, taskID: task };
           tasks[0].elicitations = [];
           tasks[0].updated++;
           emit(tasks[0]);

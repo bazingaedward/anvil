@@ -293,3 +293,45 @@ test("Figma MCP connects from extensions without a project folder", async ({ pag
   await page.getByRole("button", { name: "重新检测" }).click();
   await expect(page.getByText("本机已连接 Figma")).toBeVisible();
 });
+
+test("grouped questions preserve answers while paging and submit once in question order", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const composer = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await composer.fill("Ask me");
+  await composer.press("Enter");
+  await expect(page.getByRole("button", { name: "停止任务" })).toBeVisible();
+  await page.evaluate(() => (window as any).showQuestions([
+    { title: "范围", options: ["首页", "全部"] },
+    { title: "入口", options: ["视频", "看板"], multiple: true }
+  ]));
+  const card = page.getByRole("region", { name: "需要你回答" });
+  const back = card.getByRole("button", { name: "上一题" });
+  const next = card.getByRole("button", { name: "下一题" });
+  const submit = card.getByRole("button", { name: "提交回答" });
+  await expect(card.locator("fieldset")).toHaveCount(1);
+  await expect(back).toBeDisabled();
+  await next.click();
+  await expect(card.getByText("第 2 / 2 题")).toBeVisible();
+  await card.getByLabel("视频", { exact: true }).check();
+  await card.getByRole("textbox").fill("搜索");
+  await expect(submit).toBeDisabled();
+  await back.click();
+  await card.getByLabel("首页", { exact: true }).check();
+  await next.click();
+  await expect(card.getByLabel("视频", { exact: true })).toBeChecked();
+  await expect(card.getByRole("textbox")).toHaveValue("搜索");
+  await back.click();
+  await expect(card.getByLabel("首页", { exact: true })).toBeChecked();
+  await card.getByRole("textbox").fill("详情页");
+  await next.click();
+  const answers = () => page.evaluate(() => (window as any).calls.filter((c: any) => c.type === "answer"));
+  expect(await answers()).toEqual([]);
+  await submit.click();
+  await expect(card.getByText("已回答")).toBeVisible();
+  expect(await answers()).toEqual([{ type: "answer", id: "ask-2", values: ["详情页", ["视频", "搜索"]] }]);
+  await page.evaluate(() => (window as any).showQuestions([{title: "备注"}]));
+  await expect(next).toHaveCount(0);
+  await expect(back).toHaveCount(0);
+  await card.getByRole("textbox").fill("完成");
+  await expect(submit).toBeEnabled();
+});

@@ -3047,6 +3047,39 @@ kbd {
   opacity: 0.45;
   cursor: default;
 }
+.asking-card > header {
+  margin-bottom: 12px;
+}
+.question-page {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.asking-card .question-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.asking-card textarea {
+  min-height: 0;
+  padding: 8px 12px;
+}
+.asking-card fieldset {
+  margin-bottom: 12px;
+}
+.asking-card footer {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.asking-card footer span {
+  margin-right: auto;
+}
+.asking-card footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.asking-card footer .question-back {
+  color: inherit;
+  background: transparent;
+}
 .question-answers p {
   display: flex;
   gap: 8px;
