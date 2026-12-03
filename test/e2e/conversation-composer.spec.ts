@@ -387,3 +387,30 @@ test("completed reply shows duration on toolbar hover or focus only", async ({ p
   await clock.focus();
   await expect(tip).toBeVisible();
 });
+
+test("public progress stays live and only the final answer is copied after completion", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("开始");
+  await input.press("Enter");
+  await expect(page.locator(".agent-task")).toHaveCount(1);
+  const progress = "正在检查目录";
+  const final = "目标文件已找到";
+  const first = { itemID: "p", phase: "commentary", start: 0, end: progress.length };
+  const last = { itemID: "f", phase: "final_answer", start: first.end, end: first.end + final.length };
+  const patch = (data: object) => page.evaluate(data => (window as any).finishResponse(data), data);
+  const task = { text: progress + final, responseParts: [first, last] };
+  await patch({ ...task, status: "running" });
+  await expect(page.getByText(progress, { exact: true })).toBeVisible();
+  await expect(page.locator(".turn-commentary")).toHaveCount(0);
+  await patch(task);
+  await expect(page.getByText(final, { exact: true })).toBeVisible();
+  await expect(page.getByText(progress, { exact: true })).toBeHidden();
+  await page.getByText("过程说明", { exact: true }).click();
+  await expect(page.getByText(progress, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "复制回答" }).click();
+  expect(await page.evaluate(() => (window as any).calls.at(-1))).toEqual({ type: "copy", text: final });
+  await patch({ text: progress, responseParts: [first], status: "cancelled" });
+  await expect(page.locator(".turn-commentary")).toHaveCount(0);
+  await expect(page.getByText(progress, { exact: true })).toBeVisible();
+});

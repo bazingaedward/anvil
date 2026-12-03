@@ -8,7 +8,7 @@ import {
   type Elicitation,
 } from "../shared/elicitation";
 import { findCodex } from "./codex-executable";
-import { defaultPermissionMode, type PermissionMode } from "../shared/api";
+import { defaultPermissionMode, isMessagePhase, type MessagePhase, type PermissionMode } from "../shared/api";
 import type { StoredAttachment } from "./composer";
 
 type Start = {
@@ -225,6 +225,8 @@ async function start(input: Start) {
   child.on("close", () =>
     finish("failed", "Codex exited before completing this turn."),
   );
+  const phases = new Map<string, MessagePhase>();
+  const streamed = new Set<string>();
   const lines = createInterface({ input: child.stdout! });
   lines.on("line", (line) => {
     if (stopped) return;
@@ -304,8 +306,24 @@ async function start(input: Start) {
           p.item?.type !== "userMessage"
         )
           send({ type: "activity", text: "Codex · Thinking…" });
-        if (message.method === "item/agentMessage/delta")
-          send({ type: "text", text: p.delta });
+        if (p.item?.type === "agentMessage" && typeof p.item.id === "string") {
+          const { id, phase, text } = p.item;
+          if (message.method === "item/started" && isMessagePhase(phase))
+            phases.set(id, phase);
+          if (message.method === "item/completed") {
+            const resolved = isMessagePhase(phase) ? phase : phases.get(id);
+            if (!streamed.has(id) && !p.item.questions?.length && typeof text === "string" && text)
+              send({ type: "text", text, itemID: id, phase: resolved });
+            else if (streamed.has(id) && resolved && resolved !== phases.get(id))
+              send({ type: "message-phase", itemID: id, phase: resolved });
+            phases.delete(id);
+            streamed.delete(id);
+          }
+        }
+        if (message.method === "item/agentMessage/delta" && p.delta) {
+          if (typeof p.itemId === "string") streamed.add(p.itemId);
+          send({ type: "text", text: p.delta, itemID: p.itemId, phase: phases.get(p.itemId) });
+        }
         if (
           message.method === "item/started" &&
           p.item?.type !== "userMessage" &&

@@ -107,7 +107,15 @@ export type AgentTool = {
   startedAt: number;
   endedAt?: number;
 };
+export type MessagePhase = "commentary" | "partial_answer" | "final_answer";
+
+export function isMessagePhase(value: unknown): value is MessagePhase {
+  return value === "commentary" || value === "partial_answer" || value === "final_answer";
+}
+
 export type AgentTask = {
+  /** Offsets in the redacted task text, shared with steering messages. */
+  responseParts?: { itemID: string; start: number; end: number; phase?: MessagePhase }[];
   steering?: {
     id: string;
     text: string;

@@ -2364,6 +2364,13 @@ kbd {
   color: #ededed;
   line-height: 1.75;
 }
+.turn-commentary > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #aaa;
+  font-size: var(--ui-font-size);
+}
+
 .answer-actions {
   display: flex;
   align-items: center;

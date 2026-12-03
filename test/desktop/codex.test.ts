@@ -60,6 +60,17 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
      if(text.includes('CHROME')) Object.assign(params,{mode:'form',serverName:'cua_repl',message:'Allow Computer Use to use "Google Chrome"?',requestedSchema:{type:'object',properties:{}},_meta:{codex_approval_kind:'mcp_tool_call',connector_id:'computer-use',tool_name:'get_app_state',tool_params:{app:text.includes('OTHER')?'com.apple.Safari':'com.google.Chrome'}}});
      send({id:0,method:'mcpServer/elicitation/request',params});return;
    }
+   if(text.includes('PHASE_DEMO')) {
+     note('item/reasoning/summaryTextDelta',{itemId:'r',delta:'internal'});
+     note('item/started',{item:{type:'agentMessage',id:'progress',phase:'commentary'}});
+     note('item/agentMessage/delta',{itemId:'progress',delta:'Looking'});
+     note('item/agentMessage/delta',{itemId:'progress',delta:' up'});
+     note('item/completed',{item:{type:'agentMessage',id:'progress',text:'Looking up'}});
+     note('item/completed',{item:{type:'agentMessage',id:'partial',phase:'partial_answer',text:'Found it'}});
+     note('item/agentMessage/delta',{itemId:'answer',delta:'Result'});
+     note('item/completed',{item:{type:'agentMessage',id:'answer',phase:'final_answer',text:'Result'}});
+     finish('completed');return;
+   }
    if(text.includes('ASYNC_DEMO')) {
      const item={type:'agentMessage',id:'ask-1',delivery:'async',text:'Pick a task',questions:[{title:'Pick a task',options:['Review','Test']}]};
      note('item/started',{item});note('item/completed',{item});finish('completed');return;
@@ -322,7 +333,7 @@ test("managed tasks run without an API runtime/key, persist sessions, isolate ba
   );
   const second = agent.start(
     "chat",
-    "continue",
+    "PHASE_DEMO",
     [f.root],
     f.root,
     undefined,
@@ -359,6 +370,13 @@ test("managed tasks run without an API runtime/key, persist sessions, isolate ba
     { executable: process.execPath, args: workerArgs },
   );
   f.cleanup.push(() => restored.close());
+  const saved = restored.list().find(task => task.id === second.id)!;
+  assert.equal(saved.text, "Looking upFound itResult");
+  assert.deepEqual(saved.responseParts, [
+    { itemID: "progress", phase: "commentary", start: 0, end: 10 },
+    { itemID: "partial", phase: "partial_answer", start: 10, end: 18 },
+    { itemID: "answer", phase: "final_answer", start: 18, end: 24 },
+  ]);
   assert.throws(() => restored.start("chat", "switch"), /new chat or fork/);
   restored.setPermissionMode("chat", "ask");
   const pending = restored.start(

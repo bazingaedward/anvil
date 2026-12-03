@@ -58,3 +58,9 @@ codex mcp add figma --url https://mcp.figma.com/mcp
 ```
 
 在打开的 Figma 页面使用有文件访问权的账号授权。已注册服务需要重新授权时运行 `codex mcp login figma`。下一轮聊天粘贴带 `node-id` 的设计链接即可。Codex 应优先用 Figma MCP 读取节点结构、设计上下文或截图；工具不可用时告知缺少的连接或权限。可用一个已知节点验证返回的图层名和尺寸。设备授权由 Codex 管理。[Figma 官方配置说明](https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/)
+
+## 过程说明与最终回答
+
+Codex 一轮中可以发送多条公开消息。把它们直接拼成一段，会让过程说明混入最终回答和复制内容。Anvil 按消息 ID 关联流式文本与 Codex 标注的阶段，保留文本在原始对话中的位置，转向消息仍按实际接收顺序展示。
+
+运行中逐条显示公开消息。正常结束且收到明确的最终回答时，将过程说明和阶段性回答收进「过程说明」，复制、下载和保存记忆使用最终回答。缺少最终回答、任务中断或旧记录缺少阶段信息时，保留可见文本。模型内部的 reasoning 事件不进入聊天正文。

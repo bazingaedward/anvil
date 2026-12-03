@@ -6,6 +6,7 @@ import { parseQuestionGroup } from "./agent-questions";
 import { validateModel } from "./composer";
 import type { RequestTiming } from "../../runtime/opencode/request-timing";
 import type { BrowserRuntime } from "../../runtime/opencode/browser";
+import { isMessagePhase, type MessagePhase } from "../shared/api";
 import type {
   AgentQuestionGroup,
   QuestionAnswer,
@@ -33,7 +34,8 @@ export type RuntimeEvent =
       reason: "auto" | "manual";
     }
   | { type: "session"; id: string }
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; itemID?: string; phase?: MessagePhase }
+  | { type: "message-phase"; itemID: string; phase: MessagePhase }
   | { type: "activity"; text: string }
   | {
       type: "tool";
@@ -180,11 +182,13 @@ function decode(
     m.id
   )
     return m;
-  if (
-    (m.type === "text" || m.type === "activity") &&
-    typeof m.text === "string"
-  )
+  if (m.type === "text" && typeof m.text === "string")
+    return { type: "text", text: m.text,
+      itemID: typeof m.itemID === "string" ? m.itemID : undefined,
+      phase: isMessagePhase(m.phase) ? m.phase : undefined };
+  if (m.type === "message-phase" && typeof m.itemID === "string" && isMessagePhase(m.phase))
     return m;
+  if (m.type === "activity" && typeof m.text === "string") return m;
   if (
     m.type === "permission" &&
     typeof m.permission?.id === "string" &&

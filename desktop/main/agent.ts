@@ -945,11 +945,25 @@ export class Agent {
             case "session":
               task.sessionID = event.id;
               break;
-            case "text":
+            case "message-phase":
+              for (const part of task.responseParts || [])
+                if (part.itemID === event.itemID) part.phase = event.phase;
+              break;
+            case "text": {
+              const start = task.text.length;
               if (task.text.length + event.text.length > 1024 * 1024)
                 throw new Error("Response too long");
               task.text += this.redact(event.text);
+              if (event.itemID && task.text.length > start) {
+                const parts = (task.responseParts ??= []);
+                const last = parts.at(-1);
+                if (last?.itemID === event.itemID && last.end === start)
+                  last.end = task.text.length;
+                else
+                  parts.push({ itemID: event.itemID, phase: event.phase, start, end: task.text.length });
+              }
               break;
+            }
             case "permission": {
               const permission = event.permission;
               const conversation = this.store.get(task.conversationID);

@@ -44,8 +44,8 @@
         vision: true,
       };
       const image = { id: "image-1", name: "screen.png", mime: "image/png", size: 68 };
-      window.finishResponse = () => {
-        Object.assign(tasks[0], { status: "unverified", text: "回答完成", startedAt: 1000, endedAt: 56000 });
+      window.finishResponse = (patch = {}) => {
+        Object.assign(tasks[0], { status: "unverified", text: "回答完成", startedAt: 1000, endedAt: 56000, ...patch });
         tasks[0].updated++;
         emit(tasks[0]);
       };
@@ -77,6 +77,7 @@
           emit(tasks[0]);
           return tasks[0];
         },
+        copyText: async text => { window.calls.push({type:"copy",text}); },
         openExternalLink: async url => { window.calls.push({type:"open",url}); },
         accountStatus: async()=>({revision,config:structuredClone(accountConfig)}),
         extensionRepo: async()=>"example/project",

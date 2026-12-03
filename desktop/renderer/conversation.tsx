@@ -5,7 +5,7 @@ import { MessageImage, UserMessage } from "./user-message";
 import { AnswerActions } from "./answer-actions";
 import { taskDuration, TaskProgress } from "./task-progress";
 import type { MemoryInput } from "../shared/memory";
-import { MarkdownResponse } from "./markdown-response";
+import { TurnResponse, answerText } from "./turn-response";
 import { ContextDialog } from "./context-dialog";
 import { McpRequest } from "./mcp-request";
 import { AgentQuestions } from "./agent-questions";
@@ -1010,11 +1010,10 @@ export function ConversationWorkspace({
                   />
                   {(task.steering || []).map((message, index, messages) => (
                     <div key={message.id} className="steering-message">
-                      <MarkdownResponse
-                        text={task.text.slice(
-                          index ? messages[index - 1].offset : 0,
-                          message.offset,
-                        )}
+                      <TurnResponse
+                        task={task}
+                        start={index ? messages[index - 1].offset : 0}
+                        end={message.offset}
                       />
                       <UserMessage
                         text={message.text}
@@ -1036,8 +1035,9 @@ export function ConversationWorkspace({
                     </div>
                   ))}
                   {task.text && (
-                    <MarkdownResponse
-                      text={task.text.slice(task.steering?.at(-1)?.offset || 0)}
+                    <TurnResponse
+                      task={task}
+                      start={task.steering?.at(-1)?.offset}
                     />
                   )}
                   {task.elicitations?.map((card) => (
@@ -1102,14 +1102,14 @@ export function ConversationWorkspace({
                   )}
                   {task.status !== "running" && task.status !== "queued" && (
                     <AnswerActions
-                      text={task.text}
+                      text={answerText(task)}
                       duration={taskDuration(task, Date.now())}
                       disabled={managing || sending || !!running}
                       onFork={() => void fork(task)}
                       onMemory={() => {
                         setMemoryDraft({
                           title: task.prompt.trim().slice(0, 120) || "回答记忆",
-                          body: task.text.slice(0, 1200),
+                          body: answerText(task).slice(0, 1200),
                           kind: "reference",
                           scope: null,
                           sourceTaskID: task.id,
