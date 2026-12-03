@@ -3,7 +3,7 @@ import { Blocks } from "lucide-react";
 import { ErrorToast } from "./error-toast";
 import { MessageImage, UserMessage } from "./user-message";
 import { AnswerActions } from "./answer-actions";
-import { TaskDuration, TaskProgress } from "./task-progress";
+import { taskDuration, TaskProgress } from "./task-progress";
 import type { MemoryInput } from "../shared/memory";
 import { MarkdownResponse } from "./markdown-response";
 import { ContextDialog } from "./context-dialog";
@@ -1091,30 +1091,19 @@ export function ConversationWorkspace({
                     </div>
                   ) : task.status === "running" ? (
                     <TaskProgress task={task} />
+                  ) : task.status === "unverified" ? (
+                    task.questions?.some((group) => !group.answer && !group.readOnly) && (
+                      <small className="task-state" role="status">等待你的回答</small>
+                    )
                   ) : (
-                    <small
-                      className={`task-state ${task.status}`}
-                      role="status"
-                    >
-                      {task.status === "completed"
-                        ? "验收通过"
-                        : task.status === "unverified"
-                          ? task.questions?.some(
-                              (group) => !group.answer && !group.readOnly,
-                            )
-                            ? "等待你的回答"
-                            : task.questions?.length
-                              ? "已结束"
-                              : "已结束 · 未验证"
-                          : task.status === "limit"
-                            ? "已达到限制"
-                            : task.status}{" "}
-                      <TaskDuration task={task} />
+                    <small className={`task-state ${task.status}`} role="status">
+                      {task.status === "completed" ? "验收通过" : task.status === "limit" ? "已达到限制" : task.status}
                     </small>
                   )}
-                  {task.text && task.status !== "running" && (
+                  {task.status !== "running" && task.status !== "queued" && (
                     <AnswerActions
                       text={task.text}
+                      duration={taskDuration(task, Date.now())}
                       disabled={managing || sending || !!running}
                       onFork={() => void fork(task)}
                       onMemory={() => {

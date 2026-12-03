@@ -367,3 +367,23 @@ test("jump to the latest message appears only when there is content below", asyn
   await area.evaluate(el => { el.scrollTop = el.scrollHeight; });
   await expect(jump).toHaveCount(0);
 });
+
+test("completed reply shows duration on toolbar hover or focus only", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("完成");
+  await input.press("Enter");
+  await expect(page.locator(".agent-progress")).toBeVisible();
+  await page.evaluate(() => (window as any).finishResponse());
+  await expect(page.locator(".task-state")).toHaveCount(0);
+  const toolbar = page.getByRole("group", { name: "回答操作" });
+  const clock = toolbar.getByRole("img", { name: "耗时 00:55" });
+  const tip = toolbar.getByText("耗时 00:55");
+  await expect(tip).toBeHidden();
+  await clock.hover();
+  await expect(tip).toBeVisible();
+  await input.hover();
+  await expect(tip).toBeHidden();
+  await clock.focus();
+  await expect(tip).toBeVisible();
+});

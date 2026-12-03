@@ -60,9 +60,7 @@ test("real agent streams, requests permission, resumes context, cancels and rest
       "ANVIL_DESKTOP_OK",
       { timeout: 45000 },
     );
-    await expect(page.locator(".agent-task [role=status]")).toHaveText(
-      "Finished · not verified",
-    );
+    await expect(page.getByRole("group", { name: "回答操作" }).last()).toBeVisible();
     await page.getByLabel("Add context", { exact: true }).click();
     await page
       .getByRole("button", { name: "Add local folder…", exact: true })
@@ -79,9 +77,7 @@ test("real agent streams, requests permission, resumes context, cancels and rest
     await expect(page.locator(".agent-response").last()).toContainText(
       "ANVIL_CONTEXT_OK",
     );
-    await expect(page.locator(".agent-task [role=status]").last()).toHaveText(
-      "Finished · not verified",
-    );
+    await expect(page.getByRole("group", { name: "回答操作" }).last()).toBeVisible();
     await page.getByRole("button", { name: "New conversation" }).click();
     await page.getByLabel("Add context", { exact: true }).click();
     await page

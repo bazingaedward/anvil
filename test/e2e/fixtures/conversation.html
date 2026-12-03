@@ -44,6 +44,11 @@
         vision: true,
       };
       const image = { id: "image-1", name: "screen.png", mime: "image/png", size: 68 };
+      window.finishResponse = () => {
+        Object.assign(tasks[0], { status: "unverified", text: "回答完成", startedAt: 1000, endedAt: 56000 });
+        tasks[0].updated++;
+        emit(tasks[0]);
+      };
       window.appendResponse = text => {
         tasks[0].text += text;
         tasks[0].updated++;

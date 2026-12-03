@@ -2375,6 +2375,31 @@ kbd {
   font-size: calc(var(--ui-font-size) - 2px);
   padding: 4px 6px;
 }
+.answer-duration {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #8e8e8e;
+}
+.answer-duration-tip {
+  display: none;
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #343434;
+  color: #eee;
+  font-size: var(--ui-font-size);
+  white-space: nowrap;
+}
+.answer-duration:hover .answer-duration-tip,
+.answer-duration:focus-visible .answer-duration-tip {
+  display: block;
+}
 .answer-actions button:hover {
   color: #ddd;
 }
