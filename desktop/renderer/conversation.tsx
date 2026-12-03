@@ -51,6 +51,10 @@ import {
   filterConversations,
 } from "./conversation-data";
 
+function isAboveBottom(area: HTMLElement | null) {
+  return !!area && area.scrollHeight - area.clientHeight - area.scrollTop > 1;
+}
+
 export function ConversationWorkspace({
   repo,
   sidebarOpen,
@@ -190,6 +194,14 @@ export function ConversationWorkspace({
   const scrollArea = useRef<HTMLElement>(null);
   const threadContent = useRef<HTMLDivElement>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!scrollTarget) return;
+    const area = scrollArea.current;
+    if (scrollTarget === selected && area && isAboveBottom(area))
+      area.scrollTop = area.scrollHeight;
+    setScrollTarget(null);
+  }, [scrollTarget, selected]);
   const hasTasks = conversationTasks.length > 0;
   useLayoutEffect(() => {
     const area = scrollArea.current;
@@ -199,7 +211,7 @@ export function ConversationWorkspace({
       return;
     }
     const update = () => {
-      setShowScrollButton(area.scrollHeight - area.clientHeight - area.scrollTop > 1);
+      setShowScrollButton(isAboveBottom(area));
     };
     update();
     const observer = new ResizeObserver(update);
@@ -299,6 +311,7 @@ export function ConversationWorkspace({
     }
     submitting.current = true;
     const target = selected;
+    const shouldScroll = isAboveBottom(scrollArea.current);
     const text = draft.text;
     const folders = [...(draft.folders || [])];
     const attachmentIDs = composerDraft.attachments.map((item) => item.id);
@@ -317,6 +330,7 @@ export function ConversationWorkspace({
           attachmentIDs,
           delivery: delivery === "queue" ? "queue" : undefined,
         });
+      if (shouldScroll) setScrollTarget(target);
       composerDraft.update({ attachments: [], sentFolders: folders }, target);
       await patchDraft(target, { text: "" });
     } catch (error) {
@@ -1079,6 +1093,7 @@ export function ConversationWorkspace({
                         managing
                       }
                       onAnswer={async (values) => {
+                        const shouldScroll = isAboveBottom(scrollArea.current);
                         setSending(true);
                         try {
                           await window.anvil.answerQuestions(
@@ -1086,6 +1101,7 @@ export function ConversationWorkspace({
                             group.id,
                             values,
                           );
+                          if (shouldScroll) setScrollTarget(task.conversationID);
                         } finally {
                           setSending(false);
                         }

@@ -489,3 +489,45 @@ test("another running chat allows submitting text and a pasted image immediately
   await expect(page.locator(".agent-prompt")).toContainText("B");
   await expect(page.locator(".agent-prompt .message-image img")).toBeVisible();
 });
+
+test("sending from history jumps to the bottom once for steering, queued and regular messages", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  const jump = page.getByRole("button", { name: "滚动到底部" });
+  const area = page.locator(".conversation-body");
+  const scrollUp = async () => {
+    await area.evaluate(el => { el.scrollTop = 0; });
+    await expect(jump).toBeVisible();
+  };
+  const expectBottom = async () => {
+    await expect.poll(() => area.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+    await expect(jump).toHaveCount(0);
+  };
+  await input.fill("开始");
+  await input.press("Enter");
+  await expect(page.locator(".agent-prompt")).toHaveText("开始");
+  await page.evaluate(() => (window as any).appendResponse("历史段落。\n\n".repeat(60)));
+  await scrollUp();
+  await page.evaluate(() => { (window as any).failSteer = true; });
+  await input.fill("补充");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("转向被拒绝");
+  expect(await area.evaluate(el => el.scrollTop)).toBe(0);
+  await page.evaluate(() => { (window as any).failSteer = false; });
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  await expectBottom();
+  await scrollUp();
+  await page.evaluate(() => (window as any).appendResponse("继续输出"));
+  await expect(jump).toBeVisible();
+  expect(await area.evaluate(el => el.scrollTop)).toBe(0);
+  await input.fill("稍后执行");
+  await page.getByRole("button", { name: "Queueing（排队）" }).click();
+  await expectBottom();
+  await page.evaluate(() => (window as any).finishResponse({ text: "历史段落。\n\n".repeat(60) }));
+  await scrollUp();
+  await input.fill("继续");
+  await page.getByRole("button", { name: "发送消息", exact: true }).click();
+  await expectBottom();
+});
