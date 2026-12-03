@@ -2,7 +2,7 @@ import { defaultPermissionMode } from "../shared/api";
 import { MemoryStore } from "./memory";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import type {
   AgentTask,
@@ -223,8 +223,19 @@ export class ConversationStore {
   create() {
     return this.transaction(() => {
       const value = this.ensure(randomUUID());
+      const root = this.meta("new-chat-workspace");
+      if (root) {
+        let available = false;
+        try {
+          available = realpathSync(root) === root && statSync(root).isDirectory();
+        } catch {
+          // A remembered directory may be offline or have moved.
+        }
+        if (available)
+          this.db.prepare("INSERT INTO folder_grants VALUES (?,?)").run(value.id, root);
+      }
       this.setMeta("selected", value.id);
-      return value;
+      return this.get(value.id);
     });
   }
   fork(taskID: string) {
@@ -511,6 +522,16 @@ export class ConversationStore {
       )
       .run(id, mode);
     return this.get(id);
+  }
+  setNewChatWorkspace(id: string, root: string | null) {
+    return this.transaction(() => {
+      if (this.get(id).archived || this.db.prepare("SELECT 1 FROM tasks WHERE conversation_id=? LIMIT 1").get(id))
+        throw new Error("工作目录只能在发送第一条消息前切换。");
+      this.db.prepare("DELETE FROM folder_grants WHERE conversation_id=?").run(id);
+      if (root) this.db.prepare("INSERT INTO folder_grants VALUES (?,?)").run(id, root);
+      this.setMeta("new-chat-workspace", root ?? "");
+      return this.get(id);
+    });
   }
   grantFolders(id: string, roots: string[]) {
     this.get(id);

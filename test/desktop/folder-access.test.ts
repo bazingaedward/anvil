@@ -141,3 +141,33 @@ test("permission modes distinguish scoped reads, edits, commands and outside acc
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("new chats inherit the chosen workspace across restarts, independently of existing grants", () => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "anvil-default-workspace-")));
+  const other = path.join(root, "other");
+  mkdirSync(other);
+  let store = new ConversationStore(root);
+  try {
+    const first = store.create();
+    store.setNewChatWorkspace(first.id, root);
+    store.close();
+    store = new ConversationStore(root);
+    const next = store.create();
+    assert.deepEqual(next.folders, [root]);
+    store.setNewChatWorkspace(next.id, other);
+    assert.deepEqual(store.get(next.id).folders, [other]);
+    assert.deepEqual(store.get(first.id).folders, [root]);
+    store.grantFolders(first.id, [root]);
+    const third = store.create();
+    assert.deepEqual(third.folders, [other]);
+    store.setNewChatWorkspace(third.id, null);
+    assert.deepEqual(store.create().folders, []);
+    assert.deepEqual(store.get(next.id).folders, [other]);
+    store.setNewChatWorkspace(third.id, other);
+    rmSync(other, { recursive: true });
+    assert.deepEqual(store.create().folders, []);
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -305,7 +305,7 @@ export interface DesktopAPI {
     id: string,
     mode: PermissionMode,
   ): Promise<Conversation | null>;
-  addConversationFolders(id: string): Promise<Conversation | null>;
+  addConversationFolders(id: string, mode?: "workspace" | "clear-workspace"): Promise<Conversation | null>;
   revokeConversationFolder(id: string, root: string): Promise<Conversation>;
   conversations(drafts?: LegacyDraft[]): Promise<ConversationState>;
   createConversation(): Promise<Conversation>;

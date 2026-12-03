@@ -259,6 +259,9 @@ export class Agent {
       throw new Error("Stop the running task before changing permissions.");
     return this.store.setPermissionMode(id, mode);
   }
+  setNewChatWorkspace(id: string, root: string | null) {
+    return this.store.setNewChatWorkspace(id, root);
+  }
   grantFolders(id: string, roots: string[]) {
     return this.store.grantFolders(id, roots);
   }

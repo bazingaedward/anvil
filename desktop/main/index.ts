@@ -650,14 +650,17 @@ function registerIPC() {
       return executor.setPermissionMode(id, mode);
     },
   );
-  handle("conversations:add-folders", async (id: string) => {
+  handle("conversations:add-folders", async (id: string, mode?: "workspace" | "clear-workspace") => {
     const executor = currentAgent();
     if (!executor.conversations().conversations.some((item) => item.id === id))
       throw new Error("聊天已不存在。");
+    if (mode === "clear-workspace") return executor.setNewChatWorkspace(id, null);
     if (!(await discardChanges())) return null;
+    const chooseWorkspace = mode === "workspace";
     const picked = await dialog.showOpenDialog(window, {
-      title: "为此聊天添加本地文件夹",
-      properties: ["openDirectory", "multiSelections"],
+      title: chooseWorkspace ? "选择新对话的工作目录" : "为此聊天添加本地文件夹",
+      ...(chooseWorkspace && { buttonLabel: "使用此目录" }),
+      properties: chooseWorkspace ? ["openDirectory"] : ["openDirectory", "multiSelections"],
     });
     if (picked.canceled || !picked.filePaths.length) return null;
     const roots = await Promise.all(
@@ -666,15 +669,15 @@ function registerIPC() {
     const approval = await dialog.showMessageBox(window, {
       type: "question",
       title: "授权文件夹访问",
-      message: "允许此聊天读取和修改这些文件夹？",
-      detail:
-        roots.join("\n") +
+      message: chooseWorkspace ? "使用此目录，并设为新对话的默认工作目录？" : "允许此聊天读取和修改这些文件夹？",
+      detail: chooseWorkspace ? roots[0] : roots.join("\n") +
         "\n\nReads inside these folders do not require repeated approval. Ask mode confirms edits; Auto also approves scoped edits. Commands and outside access require approval unless 完全访问 is enabled. Access is saved for this conversation and can be revoked.",
       buttons: ["取消", "允许访问"],
       defaultId: 0,
       cancelId: 0,
     });
     if (approval.response !== 1) return null;
+    if (executor !== currentAgent()) throw Error("账号已切换，请重新选择目录。");
     await selectRepository(roots[0]);
     for (const root of roots)
       if (!directories.includes(root)) directories.push(root);
@@ -683,7 +686,7 @@ function registerIPC() {
       JSON.stringify({ root: roots[0], directories }),
       "utf8",
     );
-    return executor.grantFolders(id, roots);
+    return chooseWorkspace ? executor.setNewChatWorkspace(id, roots[0]) : executor.grantFolders(id, roots);
   });
   handle("conversations:revoke-folder", (id: string, root: string) =>
     currentAgent().revokeFolder(id, root),

@@ -152,8 +152,8 @@
           t.status = "cancelled";
           emit(t);
         },
-        addConversationFolders: async () => {
-          chat.folders = ["/projects/echo-english"];
+        addConversationFolders: async (id, mode) => {
+          chat.folders = mode === "clear-workspace" ? [] : ["/projects/echo-english"];
           return structuredClone(chat);
         },
         revokeConversationFolder: async () => {

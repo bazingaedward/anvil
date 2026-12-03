@@ -33,16 +33,21 @@ test("compact composer expands for references, clears sent chips, and supports s
   expect((await composer.boundingBox())!.height).toBeGreaterThan(compact);
   await input.fill("");
   await expect(composer).toHaveClass(/is-compact/);
-  await page.getByLabel("添加上下文", { exact: true }).click();
-  await page.getByRole("button", { name: "添加本地文件夹…" }).click();
-  await expect(composer.locator(".attachment-chip")).toContainText(
-    "echo-english",
-  );
-  await expect(composer).toHaveClass(/is-expanded/);
+  await page.getByRole("button", { name: "选择工作目录" }).click();
+  const workspace = page.getByRole("button", { name: "切换工作目录" });
+  await expect(workspace).toHaveText("echo-english");
+  const button = (await workspace.boundingBox())!;
+  const box = (await composer.boundingBox())!;
+  expect(button.y + button.height).toBeLessThanOrEqual(box.y);
+  expect(Math.abs(button.x - box.x)).toBeLessThan(16);
+  await expect(composer).toHaveClass(/is-compact/);
+  await page.getByRole("button", { name: "清空工作目录" }).click();
+  await page.getByRole("button", { name: "选择工作目录" }).click();
   await input.fill("开始");
   await input.press("Enter");
   await expect(input).toHaveValue("");
   await expect(composer.locator(".attachment-chip")).toHaveCount(0);
+  await expect(workspace).toHaveCount(0);
   await expect(page.locator(".agent-prompt")).not.toContainText("echo-english");
   await expect(page.locator(".conversation-folders summary")).toContainText(
     "echo-english",
@@ -143,8 +148,7 @@ test("a repository-bound review skill can be selected from chat after enabling t
   page,
 }) => {
   await page.goto(url + "test/e2e/fixtures/conversation.html");
-  await page.getByLabel("添加上下文", { exact: true }).click();
-  await page.getByRole("button", { name: "添加本地文件夹…" }).click();
+  await page.getByRole("button", { name: "选择工作目录" }).click();
   await page.getByRole("button", { name: "扩展", exact: true }).first().click();
   await page.getByRole("button", { name: "启用整套扩展" }).click();
   await page.getByRole("button", { name: "GitHub · MCP →" }).click();

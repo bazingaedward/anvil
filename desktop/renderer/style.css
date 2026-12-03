@@ -946,6 +946,21 @@ kbd {
   margin: 0 auto 16px;
   flex-shrink: 0;
 }
+.new-chat-workspace {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 8px 4px;
+}
+.new-chat-workspace button {
+  min-width: 0;
+  color: #aaa;
+  padding: 3px 6px;
+  font-size: calc(var(--ui-font-size) - 1px);
+}
+.new-chat-workspace button:hover { color: #eee; }
+.new-chat-workspace svg { flex-shrink: 0; }
+.new-chat-workspace span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-wrap .scroll-to-bottom {
   position: absolute;
   bottom: calc(100% + 8px);

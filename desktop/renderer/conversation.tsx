@@ -26,6 +26,7 @@ import {
   ArrowDown,
   ArrowUp,
   ListPlus,
+  ChevronDown,
   Square,
   Shield,
   Paperclip,
@@ -351,7 +352,7 @@ export function ConversationWorkspace({
   const sentFolders =
     composerDraft.sentFolders ??
     conversationTasks.flatMap((task) => task.folders || []);
-  const pendingFolders = (draft.folders || []).filter(
+  const pendingFolders = (hasTasks ? draft.folders || [] : []).filter(
     (root) => !sentFolders.includes(root),
   );
   const expanded =
@@ -530,9 +531,10 @@ export function ConversationWorkspace({
         );
     });
   }
-  async function addFolders() {
+  async function addFolders(mode?: "workspace" | "clear-workspace") {
+    setManaging(true);
     await action(async () => {
-      const result = await window.anvil.addConversationFolders(selected);
+      const result = await window.anvil.addConversationFolders(selected, mode);
       if (!result) return;
       composerDraft.update({ sentFolders: [] }, result.id);
       setDrafts((items) =>
@@ -542,6 +544,7 @@ export function ConversationWorkspace({
       );
       if (result.folders?.length) onSelectDirectory(result.folders[0]);
     });
+    setManaging(false);
   }
   async function revokeFolder(root: string) {
     await action(async () => {
@@ -919,7 +922,7 @@ export function ConversationWorkspace({
               <span className="conversation-title">
                 {conversationTitle(draft)}
               </span>
-              {!!draft.folders?.length && (
+              {hasTasks && !!draft.folders?.length && (
                 <details className="conversation-folders">
                   <summary title="会话工作区目录">
                     <Folder size={16} />
@@ -991,9 +994,7 @@ export function ConversationWorkspace({
                 <div className="conversation-intro">
                   <h1>今天想做些什么？</h1>
                   <p>
-                    {draft.folders?.length
-                      ? "了解代码、规划修改，或开始开发。"
-                      : "开始聊天，或通过输入框的「＋」添加文件夹。"}
+                    了解代码、规划修改，或开始开发。
                   </p>
                 </div>
               )}
@@ -1218,6 +1219,31 @@ export function ConversationWorkspace({
                   重新加载历史
                 </button>
               )}
+              {!hasTasks && loaded && !draft.archived && (
+                <div className="new-chat-workspace">
+                  <button
+                    type="button"
+                    aria-label={draft.folders?.length ? "切换工作目录" : "选择工作目录"}
+                    title={draft.folders?.join("\n") || "选择工作目录"}
+                    disabled={readOnly || sending || managing}
+                    onClick={() => void addFolders("workspace")}
+                  >
+                    <Folder size={15} />
+                    <span>{draft.folders?.length
+                      ? (draft.folders[0].split(/[\\/]/).filter(Boolean).pop() || draft.folders[0]) +
+                        (draft.folders.length > 1 ? ` +${draft.folders.length - 1}` : "")
+                      : "选择工作目录"}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                  {!!draft.folders?.length && (
+                    <button type="button" title="清空工作目录" aria-label="清空工作目录"
+                      disabled={readOnly || sending || managing}
+                      onClick={() => void addFolders("clear-workspace")}>
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+              )}
               <div
                 className={`composer ${expanded ? "is-expanded" : "is-compact"}`}
                 onDragOver={(event) => {
@@ -1367,7 +1393,7 @@ export function ConversationWorkspace({
                       >
                         <Paperclip size={16} /> 添加文件或图片…
                       </button>
-                      <button
+                      {hasTasks && <button
                         onClick={(event) => {
                           event.currentTarget
                             .closest("details")
@@ -1377,7 +1403,7 @@ export function ConversationWorkspace({
                         disabled={readOnly || sending || managing}
                       >
                         <Folder size={16} /> 添加本地文件夹…
-                      </button>
+                      </button>}
                     </div>
                   </details>
                   {running?.conversationID === selected && (

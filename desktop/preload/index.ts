@@ -66,8 +66,8 @@ const api: DesktopAPI = {
   deleteGroup: (id) => ipcRenderer.invoke("groups:delete", id),
   setPermissionMode: (id, mode) =>
     ipcRenderer.invoke("conversations:permission-mode", id, mode),
-  addConversationFolders: (id) =>
-    ipcRenderer.invoke("conversations:add-folders", id),
+  addConversationFolders: (id, mode) =>
+    ipcRenderer.invoke("conversations:add-folders", id, mode),
   revokeConversationFolder: (id, root) =>
     ipcRenderer.invoke("conversations:revoke-folder", id, root),
   conversations: (drafts) => ipcRenderer.invoke("conversations:list", drafts),
