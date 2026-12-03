@@ -95,25 +95,27 @@ test("sent images appear above text and open an accessible preview, including st
 }) => {
   await page.goto(url + "test/e2e/fixtures/conversation.html");
   const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
-  async function attachImage() {
-    await page.locator(".composer").evaluate((el) => {
+  async function attachImage(method: "paste" | "drop") {
+    await input.evaluate((el, method) => {
       const data = new DataTransfer();
       data.items.add(
         new File(["fixture"], "screen.png", { type: "image/png" }),
       );
       el.dispatchEvent(
-        new DragEvent("drop", {
-          dataTransfer: data,
-          bubbles: true,
-          cancelable: true,
-        }),
+        method === "paste"
+          ? new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+          : new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }),
       );
-    });
-    await expect(page.locator(".composer-attachments")).toContainText(
-      "screen.png",
-    );
+    }, method);
+    await expect(page.locator(".composer-attachments").getByRole("img", { name: "screen.png" })).toBeVisible();
   }
-  await attachImage();
+  await attachImage("paste");
+  await page.getByRole("button", { name: "预览图片：screen.png" }).click();
+  await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "移除 screen.png" }).click();
+  await expect(page.locator(".composer-attachments")).toHaveCount(0);
+  await attachImage("paste");
   await input.fill("检查图片");
   await input.press("Enter");
   const message = page.locator(".agent-prompt").first();
@@ -126,7 +128,7 @@ test("sent images appear above text and open an accessible preview, including st
   await expect(preview.getByRole("img")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(preview).toHaveCount(0);
-  await attachImage();
+  await attachImage("drop");
   await input.fill("再看这张");
   await input.press("Enter");
   await expect(

@@ -1,7 +1,7 @@
 import { ExtensionsPage, useExtensions } from "./extensions";
 import { Blocks } from "lucide-react";
 import { ErrorToast } from "./error-toast";
-import { UserMessage } from "./user-message";
+import { MessageImage, UserMessage } from "./user-message";
 import { AnswerActions } from "./answer-actions";
 import { TaskDuration, TaskProgress } from "./task-progress";
 import type { MemoryInput } from "../shared/memory";
@@ -1228,13 +1228,20 @@ export function ConversationWorkspace({
                     ))}
                     {composerDraft.attachments.map((file) => (
                       <span
-                        className="attachment-chip"
+                        className={file.mime.startsWith("image/") ? "draft-image" : "attachment-chip"}
                         key={file.id}
                         title={`${file.name} · ${Math.ceil(file.size / 1024)} KB`}
                       >
-                        <Paperclip size={14} />
-                        <span>{file.name}</span>
+                        {file.mime.startsWith("image/") ? (
+                          <MessageImage file={file} />
+                        ) : (
+                          <>
+                            <Paperclip size={14} />
+                            <span>{file.name}</span>
+                          </>
+                        )}
                         <button
+                          className="remove-attachment"
                           disabled={sending}
                           aria-label={`移除 ${file.name}`}
                           onClick={() =>

@@ -38,7 +38,7 @@ function ImagePreview({
   );
 }
 
-function MessageImage({ file }: { file: Attachment }) {
+export function MessageImage({ file }: { file: Attachment }) {
   const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
