@@ -468,3 +468,24 @@ test("the sidebar marks only the running chat, including when reading another ch
   await page.evaluate(() => (window as any).finishResponse());
   await expect(icon).toHaveCount(0);
 });
+
+test("another running chat allows submitting text and a pasted image immediately", async ({page}) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html?archive");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("A");
+  await input.press("Enter");
+  await expect(page.getByRole("button", {name:"停止任务"})).toBeVisible();
+  await page.getByRole("button", {name:"Echo project", exact:true}).click();
+  await input.fill("B");
+  await input.evaluate(element => {
+    const data = new DataTransfer();
+    data.items.add(new File(["image"], "screen.png", {type:"image/png"}));
+    element.dispatchEvent(new ClipboardEvent("paste", {clipboardData:data, bubbles:true}));
+  });
+  await expect(page.locator(".draft-image")).toBeVisible();
+  await expect(page.getByRole("button", {name:"发送消息",exact:true})).toBeEnabled();
+  await input.press("Enter");
+  await expect(page.getByRole("img", {name:"进行中"})).toHaveCount(2);
+  await expect(page.locator(".agent-prompt")).toContainText("B");
+  await expect(page.locator(".agent-prompt .message-image img")).toBeVisible();
+});

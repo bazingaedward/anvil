@@ -32,7 +32,6 @@ export function conversationTitle(item: Conversation, tasks: AgentTask[]) {
       ?.prompt.trim()
       .split("\n")[0]
       .slice(0, 48) ||
-    item.text.trim().split("\n")[0].slice(0, 48) ||
     "新聊天"
   );
 }
@@ -43,6 +42,14 @@ export function filterConversations(
   archived: boolean,
 ) {
   const query = search.trim().toLocaleLowerCase();
+  const latest = new Map<string, number>();
+  for (const task of tasks) {
+    const submitted = task.submittedAt ?? task.startedAt ?? task.updated;
+    latest.set(
+      task.conversationID,
+      Math.max(latest.get(task.conversationID) || 0, submitted),
+    );
+  }
   return items
     .filter(
       (item) =>
@@ -58,17 +65,7 @@ export function filterConversations(
     )
     .sort(
       (a, b) =>
-        Math.max(
-          b.updated,
-          ...tasks
-            .filter((t) => t.conversationID === b.id)
-            .map((t) => t.updated),
-        ) -
-        Math.max(
-          a.updated,
-          ...tasks
-            .filter((t) => t.conversationID === a.id)
-            .map((t) => t.updated),
-        ),
+        Math.max(b.created, latest.get(b.id) || 0) -
+          Math.max(a.created, latest.get(a.id) || 0) || b.created - a.created,
     );
 }

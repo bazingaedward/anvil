@@ -373,3 +373,14 @@ test("document links in saved replies resolve against their task and current fol
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("sidebar titles and order stay stable during typing and background streaming", () => {
+  const a = { id: "a", title: "", text: "draft", archived: false, created: 1, updated: 40 };
+  const b = { ...a, id: "b", created: 2, updated: 3 };
+  const active = { ...task("one", "a"), submittedAt: 10, updated: 50 };
+  const latest = { ...task("two", "b"), submittedAt: 20, updated: 20 };
+  assert.equal(conversationTitle(a, []), "新聊天");
+  for (const updated of [19, 99]) {
+    assert.deepEqual(filterConversations([{ ...a, updated }, b], [{ ...active, updated }, latest], "", false).map(c => c.id), ["b", "a"]);
+  }
+});

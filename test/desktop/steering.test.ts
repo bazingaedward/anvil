@@ -185,3 +185,31 @@ test("unacknowledged steering rejects on exit and queued work is cancelled on re
     await f.close();
   }
 });
+
+test("two conversations run simultaneously and route steering, approvals, cancellation and queues independently", async () => {
+  const f = fixture();
+  try {
+    const other = f.agent.createConversation().id;
+    f.agent.setPermissionMode(other, "ask");
+    const a = f.agent.start(f.chat, "A");
+    const b = f.agent.start(other, "B");
+    const queuedA = f.agent.start(f.chat, "A next", [], undefined, undefined, options);
+    const queuedB = f.agent.start(other, "B next", [], undefined, undefined, options);
+    const get = (id: string) => f.agent.list().find(task => task.id === id)!;
+    await until(() => [a, b].every(task => get(task.id).permissions.length === 1));
+    await f.agent.steer(b.id, "Only for B");
+    await until(() => get(b.id).text.includes("Only for B"));
+    assert.equal(get(a.id).text, "initial");
+    f.agent.cancel(a.id);
+    await until(() => get(a.id).status === "cancelled");
+    assert.equal(get(queuedA.id).status, "cancelled");
+    assert.equal(get(b.id).status, "running");
+    assert.equal(get(queuedB.id).status, "queued");
+    f.agent.reply(b.id, "p", true);
+    await until(() => get(queuedB.id).permissions.length === 1);
+    f.agent.reply(queuedB.id, "p", true);
+    await until(() => get(queuedB.id).status === "unverified");
+  } finally {
+    await f.close();
+  }
+});

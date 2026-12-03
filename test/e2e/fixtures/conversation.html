@@ -127,7 +127,7 @@
             attachments: options.attachmentIDs.map(() => image),
             text: "",
             folders: [...chat.folders],
-            status: tasks.some((t) => t.status === "running")
+            status: tasks.some((t) => t.conversationID === id && t.status === "running")
               ? "queued"
               : "running",
             permissions: [],

@@ -41,7 +41,11 @@ type Active = {
 const TASK_TIMEOUT = 0; // Unlimited by default; explicit budgets are opt-in.
 export class Agent {
   private tasks: RecordTask[] = [];
-  private active?: Active;
+  private running = new Map<string, Active>();
+  private runningTask(taskID: string) {
+    for (const active of this.running.values())
+      if (active.task.id === taskID) return active;
+  }
   private queue: { active: Active; directories: string[] }[] = [];
   private store: ConversationStore;
   private deleting = new Set<string>();
@@ -175,7 +179,7 @@ export class Agent {
   }
   private contextEditable(id: string) {
     this.store.get(id);
-    if (this.active)
+    if (this.running.has(id))
       throw new Error("Stop the running task before editing context.");
   }
   saveMemory(id: string, input: MemoryInput) {
@@ -257,7 +261,7 @@ export class Agent {
     return this.store.state();
   }
   setPermissionMode(id: string, mode: PermissionMode) {
-    if (this.active?.task.conversationID === id)
+    if (this.running.has(id))
       throw new Error("Stop the running task before changing permissions.");
     return this.store.setPermissionMode(id, mode);
   }
@@ -268,8 +272,8 @@ export class Agent {
     return this.store.grantFolders(id, roots);
   }
   async revokeFolder(id: string, root: string) {
-    const active = this.active;
-    if (active?.task.conversationID === id) {
+    const active = this.running.get(id);
+    if (active) {
       this.cancel(active.task.id);
       await active.done;
     }
@@ -291,10 +295,11 @@ export class Agent {
     return this.store.create();
   }
   forkConversation(taskID: string) {
-    if (this.active)
+    const source = this.tasks.find(task => task.id === taskID);
+    if (source && this.running.has(source.conversationID))
       throw new Error("Wait for the running task to finish before forking.");
     const next = this.store.fork(taskID);
-    this.tasks = this.store.tasks().map((task) => this.recover(task));
+    this.tasks.push(...this.store.tasks().filter(task => task.conversationID === next.id));
     return next;
   }
   selectConversation(id: string) {
@@ -303,7 +308,7 @@ export class Agent {
   updateConversation(id: string, patch: ConversationPatch) {
     if (this.deleting.has(id))
       throw new Error("Conversation is being deleted.");
-    if (patch?.archived && this.active?.task.conversationID === id)
+    if (patch?.archived && this.running.has(id))
       throw new Error(
         "Stop the running task before archiving this conversation.",
       );
@@ -315,8 +320,8 @@ export class Agent {
       throw new Error("Conversation is being deleted.");
     this.deleting.add(id);
     try {
-      const active = this.active;
-      if (active?.task.conversationID === id) {
+      const active = this.running.get(id);
+      if (active) {
         this.cancel(active.task.id);
         await active.done;
       }
@@ -327,9 +332,9 @@ export class Agent {
     }
   }
   async close() {
-    const active = this.active;
+    const pending = Array.from(this.running.values(), active => active.done);
     this.stop();
-    await active?.done;
+    await Promise.all(pending);
     this.store.close();
   }
   private view(task: RecordTask): AgentTask {
@@ -360,12 +365,9 @@ export class Agent {
             : group.answer && { ...group.answer, taskID: task.id },
         };
       });
-    if (
-      task.status === "running" &&
-      this.active?.task === task &&
-      this.active.elicitations?.size
-    )
-      view.elicitations = [...this.active.elicitations.values()];
+    const active = this.running.get(task.conversationID);
+    if (task.status === "running" && active?.task === task && active.elicitations?.size)
+      view.elicitations = [...active.elicitations.values()];
     return view;
   }
   async readLinkedDocument(taskID: string, href: string) {
@@ -435,13 +437,10 @@ export class Agent {
       text.length > 100000
     )
       throw new Error("Invalid task.");
-    if (
-      this.active &&
-      (options?.delivery !== "queue" ||
-        this.active.task.conversationID !== conversationID)
-    )
+    const current = this.running.get(conversationID);
+    if (current && options?.delivery !== "queue")
       throw new Error("Wait for the current task to finish or cancel it.");
-    if (this.active?.abort.signal.aborted)
+    if (current?.abort.signal.aborted)
       throw new Error("任务正在停止，请稍后重新发送。");
     const model = options?.model || defaultModel;
     if (model.id === codexModel.id) {
@@ -506,15 +505,16 @@ export class Agent {
         ({ content, ...metadata }) => metadata,
       ),
       text: "",
-      status: this.active ? "queued" : "running",
-      phase: this.active ? undefined : "working",
+      status: current ? "queued" : "running",
+      phase: current ? undefined : "working",
       round: 1,
-      startedAt: this.active ? undefined : Date.now(),
+      submittedAt: Date.now(),
+      startedAt: current ? undefined : Date.now(),
       permissions: [],
       updated: Date.now(),
       sessionID: previous?.sessionID,
       directory,
-      runtimeState: previous?.runtimeState || path.join(this.state, "runtime"),
+      runtimeState: previous?.runtimeState || path.join(this.state, "runtime", createHash("sha256").update(conversationID).digest("hex")),
       acceptance: check,
       checks: [],
     };
@@ -527,7 +527,7 @@ export class Agent {
       denied: false,
     };
     this.tasks.push(task);
-    if (this.active) {
+    if (current) {
       this.queue.push({ active, directories: [...directories] });
       this.publish(task);
       return this.view(task);
@@ -551,7 +551,7 @@ export class Agent {
     task.status = "running";
     task.phase = "working";
     task.startedAt = Date.now();
-    this.active = active;
+    this.running.set(task.conversationID, active);
     this.publish(task);
     active.done = this.execute(active, [...directories]);
   }
@@ -560,10 +560,9 @@ export class Agent {
     text: string,
     attachments: StoredAttachment[] = [],
   ) {
-    const active = this.active;
+    const active = this.runningTask(taskID);
     if (
       !active ||
-      active.task.id !== taskID ||
       !active.runtime ||
       active.abort.signal.aborted ||
       active.task.status !== "running" ||
@@ -621,8 +620,10 @@ export class Agent {
       throw new Error(message.error);
     }
   }
-  private cancelQueued(error = "排队已取消。") {
-    for (const { active } of this.queue.splice(0)) {
+  private cancelQueued(conversationID: string, error = "排队已取消。") {
+    const cancelled = this.queue.filter(entry => entry.active.task.conversationID === conversationID);
+    this.queue = this.queue.filter(entry => entry.active.task.conversationID !== conversationID);
+    for (const { active } of cancelled) {
       active.task.status = "cancelled";
       active.task.error = error;
       this.publish(active.task);
@@ -634,7 +635,7 @@ export class Agent {
     answers: unknown,
     managedProxy?: string,
   ) {
-    const active = this.active;
+    const active = this.runningTask(taskID);
     const card = active?.elicitations?.get(questionID);
     if (
       card &&
@@ -666,17 +667,17 @@ export class Agent {
       throw new Error("This question has already been answered.");
     if (group.blocking) {
       if (
-        this.active?.task.id !== source.id ||
+        active?.task.id !== source.id ||
         source.status !== "running" ||
-        !this.active.runtime ||
-        this.active.abort.signal.aborted ||
+        !active.runtime ||
+        active.abort.signal.aborted ||
         this.store.get(source.conversationID).archived
       )
         throw new Error(
           "This question is no longer pending. Start a new message.",
         );
       const values = validateQuestionAnswers(group, answers);
-      this.active.runtime.answer(group.id, values);
+      active.runtime.answer(group.id, values);
       group.answer = { values, taskID: source.id, offset: source.text.length };
       source.activity = "已提交回答，继续执行…";
       this.publish(source);
@@ -907,12 +908,15 @@ export class Agent {
       );
     } finally {
       clearInterval(timer);
-      if (this.active === active) this.active = undefined;
+      this.running.delete(task.conversationID);
       if (task.status === "completed" || task.status === "unverified") {
-        const next = this.queue.shift();
-        if (next) this.launch(next.active, next.directories);
+        const index = this.queue.findIndex(entry => entry.active.task.conversationID === task.conversationID);
+        if (index >= 0) {
+          const [next] = this.queue.splice(index, 1);
+          this.launch(next.active, next.directories);
+        }
       } else
-        this.cancelQueued(
+        this.cancelQueued(task.conversationID,
           "上一项任务已停止或失败，排队已取消。请检查后重新发送。",
         );
     }
@@ -1137,12 +1141,11 @@ export class Agent {
     }
   }
   reply(taskID: string, permissionID: string, allow: boolean) {
-    const active = this.active;
+    const active = this.runningTask(taskID);
     if (
       typeof allow !== "boolean" ||
       !active ||
       active.abort.signal.aborted ||
-      active.task.id !== taskID ||
       !active.task.permissions.some(
         (permission) => permission.id === permissionID,
       )
@@ -1170,21 +1173,21 @@ export class Agent {
       this.publish(active.task);
       return;
     }
-    const active = this.active;
-    if (!active || active.task.id !== taskID)
+    const active = this.runningTask(taskID);
+    if (!active)
       throw new Error("Task is not running.");
-    this.cancelQueued();
+    this.cancelQueued(active.task.conversationID);
     active.task.phase = "stopping";
     active.task.permissions = [];
     active.abort.abort();
     this.publish(active.task);
   }
   stop() {
-    this.cancelQueued();
-    const active = this.active;
-    if (!active) return;
-    active.abort.abort();
-    active.runtime?.stop();
-    this.finish(active, "cancelled");
+    for (const [conversationID, active] of this.running) {
+      this.cancelQueued(conversationID);
+      active.abort.abort();
+      active.runtime?.stop();
+      this.finish(active, "cancelled");
+    }
   }
 }

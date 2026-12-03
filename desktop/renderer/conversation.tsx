@@ -211,7 +211,7 @@ export function ConversationWorkspace({
       area.removeEventListener("scroll", update);
     };
   }, [hasTasks, selected]);
-  const running = tasks.find((task) => task.status === "running");
+  const running = conversationTasks.find((task) => task.status === "running");
   useEffect(() => {
     let live = true;
     async function load() {
@@ -492,10 +492,7 @@ export function ConversationWorkspace({
     attaching ||
     imageMismatch ||
     models.length === 0 ||
-    !!(
-      running &&
-      (running.conversationID !== selected || running.phase === "stopping")
-    );
+    running?.phase === "stopping";
   function patchDraft(id: string, patch: ConversationPatch) {
     setDrafts((items) =>
       items.map((item) =>

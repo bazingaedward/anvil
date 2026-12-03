@@ -129,6 +129,7 @@ export type AgentTask = {
   folders?: string[];
   tools?: AgentTool[];
   toolCount?: number;
+  submittedAt?: number;
   startedAt?: number;
   endedAt?: number;
   contextUsed?: {
