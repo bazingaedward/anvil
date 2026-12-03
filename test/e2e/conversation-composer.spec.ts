@@ -339,3 +339,31 @@ test("grouped questions preserve answers while paging and submit once in questio
   await submit.click();
   await expect(card.getByText("已回答")).toBeVisible();
 });
+
+test("jump to the latest message appears only when there is content below", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const jump = page.getByRole("button", { name: "滚动到底部" });
+  const area = page.locator(".conversation-body");
+  await expect(jump).toHaveCount(0);
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("开始");
+  await input.press("Enter");
+  await expect(page.locator(".agent-prompt")).toHaveText("开始");
+  await expect(jump).toHaveCount(0);
+  const append = () => page.evaluate(() => (window as any).appendResponse("段落内容。\n\n".repeat(50)));
+  await append();
+  await expect(jump).toBeVisible();
+  const composerTop = (await input.boundingBox())!.y;
+  await jump.click();
+  await expect(jump).toHaveCount(0);
+  expect(await area.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+  await area.evaluate(el => { el.scrollTop = 0; });
+  await expect(jump).toBeVisible();
+  await append();
+  await expect(jump).toBeVisible();
+  expect(await area.evaluate(el => el.scrollTop)).toBe(0);
+  expect((await input.boundingBox())!.y).toBe(composerTop);
+  await area.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(jump).toHaveCount(0);
+});

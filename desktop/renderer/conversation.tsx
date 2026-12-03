@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ArrowDown,
   ArrowUp,
   ListPlus,
   Square,
@@ -185,6 +186,30 @@ export function ConversationWorkspace({
   const conversationTasks = tasks.filter(
     (task) => task.conversationID === selected,
   );
+  const scrollArea = useRef<HTMLElement>(null);
+  const threadContent = useRef<HTMLDivElement>(null);
+  const [showScrollButton, setShowScrollButton] = useState(false);
+  const hasTasks = conversationTasks.length > 0;
+  useLayoutEffect(() => {
+    const area = scrollArea.current;
+    const content = threadContent.current;
+    if (!area || !content) {
+      setShowScrollButton(false);
+      return;
+    }
+    const update = () => {
+      setShowScrollButton(area.scrollHeight - area.clientHeight - area.scrollTop > 1);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(area);
+    observer.observe(content);
+    area.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      area.removeEventListener("scroll", update);
+    };
+  }, [hasTasks, selected]);
   const running = tasks.find((task) => task.status === "running");
   useEffect(() => {
     let live = true;
@@ -959,6 +984,7 @@ export function ConversationWorkspace({
               {panelToggle}
             </header>
             <section
+              ref={scrollArea}
               className={`conversation-body ${conversationTasks.length ? "has-tasks" : ""}`}
             >
               {conversationTasks.length === 0 && (
@@ -971,6 +997,7 @@ export function ConversationWorkspace({
                   </p>
                 </div>
               )}
+              {hasTasks && <div className="conversation-thread" ref={threadContent}>
               {conversationTasks.map((task) => (
                 <article
                   className="agent-task"
@@ -1172,8 +1199,23 @@ export function ConversationWorkspace({
                   ))}
                 </article>
               ))}
+              </div>}
             </section>
             <div className="composer-wrap">
+              {hasTasks && showScrollButton && (
+                <button
+                  type="button"
+                  className="scroll-to-bottom"
+                  aria-label="滚动到底部"
+                  title="滚动到底部"
+                  onClick={() => {
+                    const area = scrollArea.current;
+                    if (area) area.scrollTop = area.scrollHeight;
+                  }}
+                >
+                  <ArrowDown size={18} />
+                </button>
+              )}
               {draft.archived && (
                 <p className="archived-notice">
                   此聊天已归档。{" "}
