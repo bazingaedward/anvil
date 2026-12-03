@@ -347,7 +347,7 @@ export class Agent {
         const reply = this.tasks.find(
           (item) =>
             item.conversationID === task.conversationID &&
-            item.questionReply?.taskID === task.id &&
+            (item.questionReply?.taskID === task.id || (forkedFrom && item.questionReply?.taskID === forkedFrom)) &&
             item.questionReply.questionID === group.id,
         );
         return {
@@ -357,7 +357,7 @@ export class Agent {
             !!(group.blocking && task.status !== "running" && !group.answer),
           answer: reply?.questionReply
             ? { values: [...reply.questionReply.answers], taskID: reply.id }
-            : group.answer,
+            : group.answer && { ...group.answer, taskID: task.id },
         };
       });
     if (
@@ -677,7 +677,7 @@ export class Agent {
         );
       const values = validateQuestionAnswers(group, answers);
       this.active.runtime.answer(group.id, values);
-      group.answer = { values, taskID: source.id };
+      group.answer = { values, taskID: source.id, offset: source.text.length };
       source.activity = "已提交回答，继续执行…";
       this.publish(source);
       return this.view(source);
@@ -699,13 +699,14 @@ export class Agent {
     if (active?.task === source && source.status === "running") {
       if (!active.runtime || active.abort.signal.aborted || this.store.get(source.conversationID).archived)
         throw new Error("当前任务暂时无法接收回答，请稍后重试。");
+      const offset = source.text.length;
       (active.pendingQuestionAnswers ??= new Set()).add(group.id);
       return active.runtime.steer(
         randomUUID(),
         `The user is answering your asynchronous question (message ID ${JSON.stringify(group.id)}):\n\n${prompt}`,
         [],
       ).then(() => {
-        group.answer = { values, taskID: source.id };
+        group.answer = { values, taskID: source.id, offset };
         this.publish(source);
         return this.view(source);
       }).finally(() => active.pendingQuestionAnswers?.delete(group.id));

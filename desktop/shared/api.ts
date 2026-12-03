@@ -96,7 +96,7 @@ export type AgentQuestionGroup = {
     descriptions?: string[];
     multiple?: boolean;
   }[];
-  answer?: { values: QuestionAnswer[]; taskID: string };
+  answer?: { values: QuestionAnswer[]; taskID: string; offset?: number };
   readOnly?: boolean;
 };
 export type AgentTool = {

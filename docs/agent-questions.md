@@ -6,7 +6,7 @@ Codex 已返回交互式问题，但 Anvil 首版只消费文本增量。实际�
 
 ## 本次范围与设计
 
-接通本机 Codex 的异步问题：聊天内嵌卡片、单选或自定义文字、显式提交、已回答摘要、本地持久化，以及原线程续聊。任务完成和问题待回答是两个不同状态。发问的 Codex 任务仍在运行时，通过 turn/steer 发送答案，确认送达后保存回答；任务已结束时通过原线程续聊；不自动提交预选项。阻塞式 `item/tool/requestUserInput` 和 MCP 表单本次不包含，继续明确报错。
+接通本机 Codex 的异步问题：聊天内嵌卡片、单选或自定义文字、显式提交、用户回答气泡、本地持久化，以及原线程续聊。任务完成和问题待回答是两个不同状态。发问的 Codex 任务仍在运行时，通过 turn/steer 发送答案，确认送达后保存回答；任务已结束时通过原线程续聊；不自动提交预选项。阻塞式 `item/tool/requestUserInput` 和 MCP 表单本次不包含，继续明确报错。
 
 前端不从“请回答”等自然语言猜测问题，只渲染经过校验的结构化数据。每组问题以 Codex 消息 ID 去重；问题及对应的回答记录进入现有 SQLite task record，重启可恢复。提交采用源任务和问题 ID 绑定，拒绝重复、空白、超长和跨会话回答。任务结束后提交的回答作为新任务沿用原线程及当前文件夹授权，保留在聊天历史。
 
@@ -20,7 +20,7 @@ Codex 已返回交互式问题，但 Anvil 首版只消费文本增量。实际�
 
 - 单选、自定义输入、多题、没有选项时均可提交；不能空提交或重复提交。
 - `item/started` / `item/completed` 重复事件只产生一组卡片，turn 完成不会清除问题。
-- 回答恢复同一个 Codex 线程；重启后仍显示已回答；其他任务占用执行器时，以及归档或已删除会话拒绝提交。
+- 回答恢复同一个 Codex 线程；重启后仍可查看用户回答；其他任务占用执行器时，以及归档或已删除会话拒绝提交。
 - 协议和任务状态测试、前端交互验证、真实 Codex 提问和续答、打包启动验证。
 
 ## 原理与接口
@@ -82,7 +82,7 @@ sequenceDiagram
     U->>A: agent:answer-questions(taskID, questionID, answers)
     A->>A: 校验归属、答案、重复提交、当前任务状态
     A->>D: 创建带 questionReply 的新任务
-    A->>U: 原卡片变成已回答摘要
+    A->>U: 原卡片收起，答案显示在用户消息中
     A->>W: start · 原 sessionID + 问答内容
     W->>C: thread/resume
     W->>C: turn/start · 用户回答
@@ -93,7 +93,7 @@ sequenceDiagram
 - **worker**：把 Codex 协议转换成 Anvil 内部事件，不负责 React、SQLite 或问题的最终状态。
 - **Agent 主进程**：验证数据、持久化、去重、执行任务和绑定回答。渲染进程不能指定任意 Codex session ID。
 - **preload / IPC**：提供 `answerQuestions(taskID, questionID, answers)`，沿用已登录账号和受信窗口检查。
-- **React**：选择项、自定义输入、提交中、错误重试及已回答摘要。
+- **React**：选择项、自定义输入、提交中、错误重试及提交成功后收起卡片。
 
 ### 三、持久化和防重
 
@@ -143,6 +143,6 @@ questionReply?: { taskID: string; questionID: string; answers: string[] };
 
 API 模型的 question 工具通过 `form.created`（`data.form.metadata.kind = question`）产生问题。worker 将字段键、问题、选项说明和多选标记映射到同一套卡片；`blocking: true` 的回答通过运行时 `answer` 消息调用 `host.form.reply`，继续原任务，不创建 Codex 式的新 turn。
 
-等待回答期间暂停任务执行超时预算。提交后保留已回答摘要，运行结束或重启后的未回答卡片只读，拒绝使用过期进程中的 form ID。支持单选、多选和自定义答案，不自动选中或提交。非 question 的通用表单暂不支持，会明确失败，避免静默挂起。
+等待回答期间暂停任务执行超时预算。提交后在原轮次显示用户回答并收起卡片，运行结束或重启后的未回答卡片只读，拒绝使用过期进程中的 form ID。支持单选、多选和自定义答案，不自动选中或提交。非 question 的通用表单暂不支持，会明确失败，避免静默挂起。
 
 调试入口见 [本地调试说明](local-debug.md)。

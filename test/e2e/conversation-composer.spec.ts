@@ -333,7 +333,8 @@ test("grouped questions preserve answers while paging and submit once in questio
   const answers = () => page.evaluate(() => (window as any).calls.filter((c: any) => c.type === "answer"));
   expect(await answers()).toEqual([]);
   await submit.click();
-  await expect(card.getByText("已回答")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(".agent-prompt").filter({ hasText: "视频、搜索" })).toHaveCount(1);
   expect(await answers()).toEqual([{ type: "answer", id: "ask-2", values: ["详情页", ["视频", "搜索"]] }]);
   await page.evaluate(() => (window as any).showQuestions([{title: "备注"}], false));
   await expect(next).toHaveCount(0);
@@ -341,7 +342,22 @@ test("grouped questions preserve answers while paging and submit once in questio
   await card.getByRole("textbox").fill("完成");
   await expect(submit).toBeEnabled();
   await submit.click();
-  await expect(card.getByText("已回答")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  const answerBubble = page.locator(".agent-prompt").filter({ hasText: "备注" });
+  await expect(answerBubble).toHaveCount(1);
+
+  // A completed turn's async answer can already have its own user message.
+  await page.evaluate(async () => {
+    const api = (window as any).anvil;
+    (window as any).finishResponse({questions: [{
+      id: "ask-1", questions: [{ title: "备注" }],
+      answer: { taskID: "1", values: ["完成"] },
+    }]});
+    await api.startTask("chat", "备注\n完成", undefined, { attachmentIDs: [] });
+  });
+  await expect(card).toHaveCount(0);
+  await expect(answerBubble).toHaveCount(1);
+  await expect(page.locator("#task-1 .agent-prompt")).toContainText("备注");
 });
 
 test("jump to the latest message appears only when there is content below", async ({ page }) => {

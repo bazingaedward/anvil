@@ -999,8 +999,24 @@ export function ConversationWorkspace({
                 </div>
               )}
               {hasTasks && <div className="conversation-thread" ref={threadContent}>
-              {conversationTasks.map((task) => (
-                <article
+              {conversationTasks.map((task) => {
+                type Steering = NonNullable<AgentTask["steering"]>[number];
+                const messages: (Omit<Steering, "status"> & { status?: Steering["status"] })[] = [
+                  ...(task.steering || []),
+                  ...(task.questions || []).flatMap(group => {
+                    const answer = group.answer;
+                    if (!answer || answer.taskID !== task.id) return [];
+                    return [{
+                      id: `answer-${group.id}`,
+                      offset: answer.offset ?? task.text.length,
+                      text: group.questions.map((question, i) => {
+                        const value = answer.values[i];
+                        return `${question.title}\n${Array.isArray(value) ? value.join("、") : value}`;
+                      }).join("\n\n"),
+                    }];
+                  }),
+                ].sort((a, b) => a.offset - b.offset);
+                return <article
                   className="agent-task"
                   key={task.id}
                   id={`task-${task.id}`}
@@ -1009,7 +1025,7 @@ export function ConversationWorkspace({
                     text={task.prompt}
                     attachments={task.attachments}
                   />
-                  {(task.steering || []).map((message, index, messages) => (
+                  {messages.map((message, index) => (
                     <div key={message.id} className="steering-message">
                       <TurnResponse
                         task={task}
@@ -1020,7 +1036,7 @@ export function ConversationWorkspace({
                         text={message.text}
                         attachments={message.attachments}
                       />
-                      <small
+                      {message.status && <small
                         className={`task-state ${message.status}`}
                         role="status"
                       >
@@ -1032,13 +1048,13 @@ export function ConversationWorkspace({
                             : message.status === "failed"
                               ? message.error || "转向失败"
                               : "等待接收…"}
-                      </small>
+                      </small>}
                     </div>
                   ))}
                   {task.text && (
                     <TurnResponse
                       task={task}
-                      start={task.steering?.at(-1)?.offset}
+                      start={messages.at(-1)?.offset}
                     />
                   )}
                   {task.elicitations?.map((card) => (
@@ -1053,7 +1069,7 @@ export function ConversationWorkspace({
                       }
                     />
                   ))}
-                  {task.questions?.map((group) => (
+                  {task.questions?.filter(group => !group.answer).map((group) => (
                     <AgentQuestions
                       key={group.id}
                       group={group}
@@ -1187,8 +1203,8 @@ export function ConversationWorkspace({
                       </button>
                     </section>
                   ))}
-                </article>
-              ))}
+                </article>;
+              })}
               </div>}
             </section>
             <div className="composer-wrap">

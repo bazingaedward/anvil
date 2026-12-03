@@ -3068,8 +3068,7 @@ kbd {
   margin: 0 0 20px;
   min-width: 0;
 }
-.agent-questions legend,
-.question-answers strong {
+.agent-questions legend {
   font-size: calc(var(--ui-font-size) + 2px);
   line-height: 1.5;
   font-weight: 600;
@@ -3177,18 +3176,6 @@ kbd {
   color: inherit;
   background: transparent;
 }
-.question-answers p {
-  display: flex;
-  gap: 8px;
-  margin: 8px 0 16px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.question-answers svg {
-  flex: none;
-  margin-top: 3px;
-  color: #91bd9d;
-}
 .question-error {
   color: #efab9d;
   font-size: var(--ui-font-size);
@@ -3239,7 +3226,7 @@ kbd {
 /* User-configurable reading sizes; independent of interface text. */
 .agent-prompt, .agent-response, .composer textarea,
 .agent-questions, .agent-questions legend, .agent-questions textarea,
-.question-answers, .question-answers strong, .appearance-preview p {
+.appearance-preview p {
   font-size: var(--chat-font-size);
   line-height: var(--chat-line-height);
 }

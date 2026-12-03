@@ -221,6 +221,7 @@ if(m.type==='cancel')process.exit(0);
     const done = await wait(agent);
     assert.equal(done.status, "unverified");
     assert.equal(done.text, "Resumed");
+    assert.equal(done.questions?.[0].answer?.offset, 0);
     assert.deepEqual(done.questions?.[0].answer?.values, [
       ["A", "B"],
       "custom",
