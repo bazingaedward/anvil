@@ -8,7 +8,24 @@ import {
   type Extensions,
 } from "../shared/extensions";
 
+import type { FigmaStatus } from "../shared/api";
+
+const figmaLabels: Record<FigmaStatus, string> = {
+  connected: "本机已连接 Figma",
+  custom: "本机已有自定义或已停用的 Figma 配置",
+  login: "等待授权",
+  missing: "本机尚未连接",
+};
+
 const catalog = [
+  {
+    id: "codex:figma",
+    name: "Figma",
+    kind: "MCP",
+    description:
+      "连接本机 Codex 后，在任意聊天中使用 Codex 并粘贴设计链接，即可读取图层、布局和节点截图。",
+    terms: "design frame node screenshot 设计稿",
+  },
   {
     id: "pr-review",
     name: "PR 审查",
@@ -110,6 +127,7 @@ export function ExtensionsPage({
   const [auth, setAuth] = useState<Binding["auth"]>("cli");
   const [busy, setBusy] = useState(false);
   const [deviceCheck, setDeviceCheck] = useState(0);
+  const [figma, setFigma] = useState<FigmaStatus>();
   const [chrome, setChrome] = useState(false);
   useEffect(() => {
     let live = true;
@@ -129,6 +147,17 @@ export function ExtensionsPage({
   }, [folder]);
   useEffect(() => {
     let live = true;
+    if (selected === "codex:figma") {
+      setFigma(undefined);
+      window.anvil
+        .figmaStatus()
+        .then((state) => {
+          if (live) setFigma(state);
+        })
+        .catch((e) => {
+          if (live) library.setError(String(e));
+        });
+    }
     if (selected === "github")
       window.anvil
         .githubIdentity()
@@ -304,7 +333,12 @@ export function ExtensionsPage({
               <span>
                 {r.name}
                 <small>
-                  {r.kind} · {enabled(r.id) ? "已启用" : "未启用"}
+                  {r.kind} ·{" "}
+                  {r.id === "codex:figma"
+                    ? "本机 Codex"
+                    : enabled(r.id)
+                      ? "已启用"
+                      : "未启用"}
                 </small>
               </span>
             </button>
@@ -330,13 +364,43 @@ export function ExtensionsPage({
                   </code>
                 </p>
               )}
-              <button
-                disabled={busy || !library.state}
-                onClick={() => toggle(row.id)}
-              >
-                {enabled(row.id) ? "停用" : "启用"}
-                {row.kind === "插件" ? "整套扩展" : ""}
-              </button>
+              {row.id === "codex:figma" ? (
+                <div>
+                  <p role="status">
+                    {busy
+                      ? "等待 Figma 授权…"
+                      : figma
+                        ? figmaLabels[figma]
+                        : "正在检测连接…"}
+                  </p>
+                  {(figma === "missing" || figma === "login") && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () =>
+                          setFigma(await window.anvil.connectFigma()),
+                        )
+                      }
+                    >
+                      连接 Figma
+                    </button>
+                  )}
+                  <button
+                    disabled={busy}
+                    onClick={() => setDeviceCheck((n) => n + 1)}
+                  >
+                    重新检测
+                  </button>
+                </div>
+              ) : (
+                <button
+                  disabled={busy || !library.state}
+                  onClick={() => toggle(row.id)}
+                >
+                  {enabled(row.id) ? "停用" : "启用"}
+                  {row.kind === "插件" ? "整套扩展" : ""}
+                </button>
+              )}
               {row.id === "pr-review" && (
                 <div className="extension-detail-links">
                   {catalog

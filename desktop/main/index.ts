@@ -8,6 +8,7 @@ import {
   githubSkill,
   readSkill,
 } from "./extensions";
+import { figmaStatus, connectFigma } from "./figma-connection";
 import { connectGithub } from "./github-connection";
 import { Account } from "./account";
 import { createHash, randomUUID } from "node:crypto";
@@ -178,6 +179,7 @@ async function selectRepository(root: string) {
 function announceAccount() {
   if (!window.isDestroyed()) window.webContents.send("account:changed");
 }
+let figmaLogin: AbortController | undefined;
 let githubLogin: AbortController | undefined;
 async function ensureGithub(login: string) {
   if (githubLogin) throw Error("已有 GitHub 授权正在进行。");
@@ -191,6 +193,7 @@ async function ensureGithub(login: string) {
 }
 async function deactivate() {
   githubLogin?.abort();
+  figmaLogin?.abort();
   stopTerminal();
   await agent?.close();
   agent = undefined;
@@ -387,6 +390,17 @@ function registerIPC() {
         () => false,
       ),
   );
+  handle("extensions:figma-status", async () => figmaStatus(await codexProxy()));
+  handle("extensions:figma-connect", async () => {
+    if (figmaLogin) throw Error("已有 Figma 授权正在进行。");
+    const controller = new AbortController();
+    figmaLogin = controller;
+    try {
+      return await connectFigma(await codexProxy(), controller.signal);
+    } finally {
+      figmaLogin = undefined;
+    }
+  });
   handle("extensions:identity", githubIdentity);
   handle("extensions:connect", ensureGithub);
   function saveExtensions(value: unknown, revision: number, user = activeUser) {

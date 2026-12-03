@@ -50,6 +50,7 @@
         emit(tasks[0]);
       };
       window.failSteer = false;
+      let figma = "missing";
       const accountListeners=new Set();
       let accountConfig={extensions:{enabled:["playwright"],bindings:[],skills:[]}}, revision=1;
       window.anvil = {
@@ -64,6 +65,8 @@
         accountStatus: async()=>({revision,config:structuredClone(accountConfig)}),
         extensionRepo: async()=>"example/project",
         githubIdentity: async()=>"alice",
+        figmaStatus: async () => figma,
+        connectFigma: async () => { figma = "connected"; return figma; },
         browserAvailable: async()=>true,
         saveExtensions: async(extensions,r)=>{
           if(r!==revision) throw Error("Conflict");

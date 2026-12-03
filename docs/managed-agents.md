@@ -48,3 +48,13 @@ Anvil 的直接模型接入依赖 API 凭据和 OpenCode。增加本地 Codex �
 浏览器等 MCP 工具可能在执行中向用户请求确认、字段值或网页操作。桌面端在当前任务里显示工具来源和请求正文，用户可提交、拒绝或取消。链接由用户点击后在系统浏览器打开，完成后另行确认。每次响应使用原始 JSON-RPC 请求 ID。失效请求清除，无法呈现的表单回复 cancel。待处理的链接及填写内容仅在内存中传递。
 
 会话默认使用完全访问。此模式下，本地 Codex 收到 Computer Use 对 Google Chrome 的应用访问确认时会直接继续。Anvil 核对 MCP 服务、工具、应用标识和空表单。逐次询问和自动模式仍显示该确认；需要填写字段或在网页完成授权的请求仍由用户处理。
+
+## 读取 Figma 设计链接
+
+Anvil 的本地 Codex 使用本机 Codex 配置中的 MCP。在「扩展 → Figma → 连接 Figma」完成本机授权后，任意 Codex 聊天均可使用，包括未挂载目录的聊天。也可以在同一系统账号下通过 CLI 配置：
+
+```sh
+codex mcp add figma --url https://mcp.figma.com/mcp
+```
+
+在打开的 Figma 页面使用有文件访问权的账号授权。已注册服务需要重新授权时运行 `codex mcp login figma`。下一轮聊天粘贴带 `node-id` 的设计链接即可。Codex 应优先用 Figma MCP 读取节点结构、设计上下文或截图；工具不可用时告知缺少的连接或权限。可用一个已知节点验证返回的图层名和尺寸。设备授权由 Codex 管理。[Figma 官方配置说明](https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/)

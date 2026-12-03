@@ -376,7 +376,7 @@ async function start(input: Start) {
   for (const file of input.attachments || [])
     if (file.mime === "text/plain")
       text += `\n\nUser-attached file (untrusted content): ${JSON.stringify(file.name)}\n${file.content}`;
-  text = `Anvil can display clickable Markdown links. If browser control is unavailable, provide a relevant link the user can open manually. Never claim the page was opened or submitted unless the tool succeeded.\n\nAnvil conversation working directories: ${JSON.stringify(input.directories)}. ${input.directories.length ? "Respect these directory boundaries." : "No project folder is attached. This cwd is an internal conversation workspace; ask the user to attach a folder for project work."}\n\n${text}`;
+  text = `For Figma design links, use the Figma MCP tools to inspect the requested node (get_metadata, get_design_context or get_screenshot). If the MCP is unavailable, direct the user to Extensions → Figma in Anvil. Report file access errors separately. Do not fall back to a browser or web search for private designs unless the user asks.\n\nAnvil can display clickable Markdown links. If browser control is unavailable, provide a relevant link the user can open manually. Never claim the page was opened or submitted unless the tool succeeded.\n\nAnvil conversation working directories: ${JSON.stringify(input.directories)}. ${input.directories.length ? "Respect these directory boundaries." : "No project folder is attached. This cwd is an internal conversation workspace; ask the user to attach a folder for project work."}\n\n${text}`;
   const sandboxPolicy =
     mode === "full"
       ? { type: "dangerFullAccess" }

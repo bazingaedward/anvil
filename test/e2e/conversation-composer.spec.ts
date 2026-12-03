@@ -282,3 +282,14 @@ test("archiving a chat keeps the sidebar filter and other groups intact", async 
   await expect(title).toHaveText("新聊天");
   await expect(page.getByRole("textbox", { name: "向 Anvil 发送消息" })).toBeEditable();
 });
+
+test("Figma MCP connects from extensions without a project folder", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  await page.getByRole("button", { name: "扩展", exact: true }).first().click();
+  await page.getByRole("button", { name: /Figma MCP/ }).click();
+  await expect(page.getByText("本机尚未连接")).toBeVisible();
+  await page.getByRole("button", { name: "连接 Figma" }).click();
+  await expect(page.getByText("本机已连接 Figma")).toBeVisible();
+  await page.getByRole("button", { name: "重新检测" }).click();
+  await expect(page.getByText("本机已连接 Figma")).toBeVisible();
+});

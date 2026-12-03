@@ -18,6 +18,8 @@ const api: DesktopAPI = {
     ipcRenderer.invoke("extensions:save", value, revision),
   importSkill: (revision, source) =>
     ipcRenderer.invoke("extensions:import", revision, source),
+  figmaStatus: () => ipcRenderer.invoke("extensions:figma-status"),
+  connectFigma: () => ipcRenderer.invoke("extensions:figma-connect"),
   browserAvailable: () => ipcRenderer.invoke("extensions:browser"),
   connectGithub: (login) => ipcRenderer.invoke("extensions:connect", login),
   githubIdentity: () => ipcRenderer.invoke("extensions:identity"),

@@ -24,3 +24,7 @@ PR 审查先提供只读工具。连接时核对实际 GitHub 身份，每次读
 本机 GitHub CLI 模式复用 gh 登录；首次使用 /review-pr 遇到账号不匹配时弹出连接确认，允许切换 gh 的活动账号。已添加的账号可直接切换，新账号交给 gh 的网页设备授权，成功后继续原提交。选择 Keygrant 模式会按登录名引用 ANVIL_GITHUB_<大写登录名>（短横线转为下划线），该凭据需要能读取相应仓库 PR。gh 和 Keygrant 是本机依赖。
 
 OpenCode 2.0 在 MCP 报告 connected 后会合并 100 ms 内的工具变更，再刷新模型的工具列表。适配器在首轮推理前等待连接及此次刷新。运行 `npm run runtime:build && node test/extensions/cold-start.mjs` 可用本机测试模型端点和 GitHub CLI 测试数据验证首次工具发现、权限回复和结果回传。真实 GitHub 读取另行验收。
+
+## Figma 设计读取
+
+此前托管 Codex 遇到 Figma 节点链接时可能使用浏览器，无法可靠读取设计结构。扩展页提供内置的 Figma MCP 入口，每台设备使用本机 Codex 注册官方远程服务并完成 Figma OAuth。完成一次连接后，各仓库和后续聊天复用该设备的连接。界面区分未连接、待授权和已授权。工具发现的验收只列出工具，无需访问用户设计文件。

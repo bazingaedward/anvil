@@ -169,6 +169,7 @@ export type AcceptanceRun = {
   durationMs: number;
   error?: string;
 };
+export type FigmaStatus = "missing" | "login" | "connected" | "custom";
 export type PermissionMode = "ask" | "auto" | "full";
 export const defaultPermissionMode: PermissionMode = "full";
 export type ConversationGroup = {
@@ -242,6 +243,8 @@ export interface DesktopAPI {
     revision: number,
   ): Promise<AccountState>;
   importSkill(revision: number, source?: string): Promise<AccountState>;
+  figmaStatus(): Promise<FigmaStatus>;
+  connectFigma(): Promise<FigmaStatus>;
   browserAvailable(): Promise<boolean>;
   connectGithub(login: string): Promise<void>;
   githubIdentity(): Promise<string | null>;
