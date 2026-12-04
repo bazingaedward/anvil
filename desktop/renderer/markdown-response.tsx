@@ -67,8 +67,10 @@ export function MarkdownResponse({
   async function open(href: string) {
     try {
       if (/^https?:\/\//i.test(href)) await window.anvil.openExternalLink(href);
-      else if (taskID)
-        setDocument(await window.anvil.readLinkedDocument(taskID, href));
+      else if (taskID) {
+        const preview = await window.anvil.readLinkedDocument(taskID, href);
+        if (preview) setDocument(preview);
+      }
     } catch (cause) {
       setError(String(cause));
     }

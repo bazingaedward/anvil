@@ -342,7 +342,19 @@ function registerIPC() {
     if (typeof text !== "string") throw new Error("Invalid clipboard text.");
     clipboard.writeText(text);
   });
-  handle("links:document", (taskID: string, href: string) => currentAgent().readLinkedDocument(taskID, href));
+  handle("links:document", (taskID: string, href: string) =>
+    currentAgent().readLinkedDocument(taskID, href, async file => {
+      const result = await dialog.showMessageBox(window, {
+        type: "question",
+        message: "允许预览工作目录外的文档？",
+        detail: file,
+        buttons: ["允许并打开", "取消"],
+        defaultId: 1,
+        cancelId: 1,
+      });
+      return result.response === 0;
+    }),
+  );
   handle("links:open", async (value) => {
     if (typeof value !== "string" || value.length > 8192)
       throw new Error("Invalid link.");

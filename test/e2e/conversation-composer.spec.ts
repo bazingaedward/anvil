@@ -442,13 +442,16 @@ test("opens a local design document from an answer and reports a missing link", 
   await input.press("Enter");
   await expect(page.locator(".agent-task")).toHaveCount(1);
   await page.evaluate(() => (window as any).finishResponse({
-    text: "[设计文档](/project/docs/design.md) · [旧文档](docs/missing.md)",
+    text: "[设计文档](/project/docs/design.md) · [旧文档](docs/missing.md) · [外部记忆](/external/memory.md)",
   }));
   await page.getByRole("link", { name: "设计文档" }).click();
   const preview = page.getByRole("dialog", { name: "design.md" });
   await expect(preview.getByRole("heading", { name: "项目设计" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(preview).toHaveCount(0);
+  await page.getByRole("link", { name: "外部记忆" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("link", { name: "旧文档" }).click();
   await expect(page.getByRole("alert")).toContainText("文档不存在");
 });

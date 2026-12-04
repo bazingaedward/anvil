@@ -11,6 +11,7 @@ import { Workspace } from "./workspace";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type {
   AgentTask,
@@ -370,7 +371,7 @@ export class Agent {
       view.elicitations = [...active.elicitations.values()];
     return view;
   }
-  async readLinkedDocument(taskID: string, href: string) {
+  async readLinkedDocument(taskID: string, href: string, confirmExternal: (file: string) => Promise<boolean>) {
     const task = this.tasks.find(item => item.id === taskID);
     if (!task || typeof href !== "string" || href.length > 8192)
       throw Error("无效的文档链接。");
@@ -381,22 +382,27 @@ export class Agent {
     const roots = this.store.get(task.conversationID).folders || [];
     const privateRoot = this.privateWorkspace(task.conversationID);
     const cwd = task.directory || roots[0] || privateRoot;
-    const target = path.resolve(cwd, file);
-    for (const root of [...roots, privateRoot]) {
-      const relative = path.relative(root, target);
-      if (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) continue;
+    const linkedPath = path.resolve(cwd, file);
+    try {
+      const target = await realpath(linkedPath);
+      if (!/\.(md|markdown)$/i.test(target)) throw Error("请选择 Markdown 文档。");
+      let root = [...roots, privateRoot].find(folder => {
+        const relative = path.relative(folder, target);
+        return relative && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
+      });
+      if (!root) {
+        if (!await confirmExternal(target)) return null;
+        root = path.dirname(target);
+      }
       const workspace = await Workspace.open(root);
       if (workspace.root !== root) throw Error("工作目录已改变，请重新选择。");
-      try {
-        const document = await workspace.read(relative);
-        return { name: path.basename(target), content: document.content };
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT")
-          throw Error(`找不到文档：${target}`);
-        throw error;
-      }
+      const document = await workspace.read(path.relative(root, target));
+      return { name: path.basename(target), content: document.content };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT")
+        throw Error(`找不到文档：${linkedPath}`);
+      throw error;
     }
-    throw Error("文档位于当前会话的工作目录之外。");
   }
   private privateWorkspace(conversationID: string) {
     return path.join(this.storage, "workspaces", createHash("sha256").update(conversationID).digest("hex"));

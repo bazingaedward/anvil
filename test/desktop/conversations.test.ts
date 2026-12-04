@@ -6,6 +6,7 @@ import {
   writeFileSync,
   readFileSync,
   realpathSync,
+  symlinkSync,
   rmSync,
 } from "node:fs";
 import path from "node:path";
@@ -360,14 +361,31 @@ test("document links in saved replies resolve against their task and current fol
   store.close();
   const agent = new Agent(project, root, "", () => {}, {});
   try {
+    const unexpectedPrompt = async () => assert.fail("Unexpected permission prompt");
     for (const href of [file, encodeURI("设计 文档.md")])
-      assert.deepEqual(await agent.readLinkedDocument("reply", href), {
+      assert.deepEqual(await agent.readLinkedDocument("reply", href, unexpectedPrompt), {
         name: "设计 文档.md", content: "# Design",
       });
-    await assert.rejects(agent.readLinkedDocument("reply", "../outside.md"), /之外/);
-    await assert.rejects(agent.readLinkedDocument("reply", "missing.md"), /找不到文档/);
+
+    const external = path.join(root, "outside.md");
+    writeFileSync(external, "# Memory");
+    const prompts: string[] = [];
+    const allow = async (target: string) => { prompts.push(target); return true; };
+    assert.deepEqual(await agent.readLinkedDocument("reply", "../outside.md", allow), {
+      name: "outside.md", content: "# Memory",
+    });
+    const deny = async (target: string) => { prompts.push(target); return false; };
+    assert.equal(await agent.readLinkedDocument("reply", external, deny), null);
+    if (process.platform !== "win32") {
+      symlinkSync(external, path.join(project, "alias.md"));
+      assert.equal(await agent.readLinkedDocument("reply", "alias.md", deny), null);
+      assert.equal(prompts.pop(), external);
+    }
+    assert.deepEqual(prompts, [external, external]);
+    await assert.rejects(agent.readLinkedDocument("reply", "missing.md", unexpectedPrompt), /找不到文档/);
     await agent.revokeFolder(chat.id, project);
-    await assert.rejects(agent.readLinkedDocument("reply", file), /之外/);
+    assert.equal(await agent.readLinkedDocument("reply", file, deny), null);
+    assert.equal(prompts.at(-1), file);
   } finally {
     await agent.close();
     rmSync(root, { recursive: true, force: true });

@@ -234,7 +234,7 @@ export type ReviewOptions = {
   stash?: boolean;
 };
 export interface DesktopAPI {
-  readLinkedDocument(taskID: string, href: string): Promise<{ name: string; content: string }>;
+  readLinkedDocument(taskID: string, href: string): Promise<{ name: string; content: string } | null>;
   openExternalLink(url: string): Promise<void>;
   copyText(text: string): Promise<void>;
   setAutoMemory(id: string, enabled: boolean): Promise<ContextState>;

@@ -79,6 +79,7 @@
         },
         copyText: async text => { window.calls.push({type:"copy",text}); },
         readLinkedDocument: async (id, href) => {
+          if (href === "/external/memory.md") return null;
           if (href !== "/project/docs/design.md" || id !== tasks[0].id) throw Error("文档不存在");
           return { name: "design.md", content: "# 项目设计" };
         },
