@@ -1640,6 +1640,12 @@ kbd {
   min-width: 0;
   min-height: 0;
 }
+.review-terminal-dock {
+  flex: 0 1 clamp(150px, 30%, 320px);
+  min-height: 110px;
+  border-top: 1px solid #3a3a3a;
+  background: #1b1b1b;
+}
 .review-heading {
   display: flex;
   align-items: center;

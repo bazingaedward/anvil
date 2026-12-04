@@ -52,7 +52,6 @@ const api: DesktopAPI = {
   openReviewRepository: () => ipcRenderer.invoke("review:open"),
   searchHistory: (root, query, cursor, options) =>
     ipcRenderer.invoke("review:search", root, query, cursor, options),
-  openRepositoryTerminal: (root) => ipcRenderer.invoke("review:terminal", root),
   fetchRemotes: (root) => ipcRenderer.invoke("review:fetch", root),
   reviewStatus: (root) => ipcRenderer.invoke("review:status", root),
   reviewHistory: (root, limit, options) =>
@@ -107,13 +106,15 @@ const api: DesktopAPI = {
   diff: (path, side) => ipcRenderer.invoke("workspace:diff", path, side),
   confirmDiscard: () => ipcRenderer.invoke("editor:discard"),
   setDirty: (dirty) => ipcRenderer.send("editor:dirty", dirty),
-  startTerminal: () => ipcRenderer.invoke("terminal:start"),
-  terminalInput: (data) => ipcRenderer.send("terminal:input", data),
-  terminalResize: (cols, rows) =>
-    ipcRenderer.send("terminal:resize", cols, rows),
-  onTerminal: (listener) => {
-    const handler = (_event: Electron.IpcRendererEvent, data: TerminalEvent) =>
-      listener(data);
+  startTerminal: (root) => ipcRenderer.invoke("terminal:start", root),
+  stopReviewTerminal: (root) => ipcRenderer.send("terminal:stop", root),
+  terminalInput: (data, root) => ipcRenderer.send("terminal:input", data, root),
+  terminalResize: (cols, rows, root) =>
+    ipcRenderer.send("terminal:resize", cols, rows, root),
+  onTerminal: (listener, root = "") => {
+    const handler = (_event: Electron.IpcRendererEvent, data: TerminalEvent, key: string) => {
+      if (key === root) listener(data);
+    };
     ipcRenderer.on("terminal:event", handler);
     return () => {
       ipcRenderer.removeListener("terminal:event", handler);

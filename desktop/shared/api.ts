@@ -286,7 +286,6 @@ export interface DesktopAPI {
     cursor: number,
     options: ReviewOptions,
   ): Promise<ReviewSearch>;
-  openRepositoryTerminal(root: string): Promise<void>;
   reviewHistory(
     root: string,
     limit: number,
@@ -350,9 +349,10 @@ export interface DesktopAPI {
   diff(path: string, side: DiffSide): Promise<DiffDocument>;
   setDirty(dirty: boolean): void;
   confirmDiscard(): Promise<boolean>;
-  startTerminal(): Promise<void>;
-  terminalInput(data: string): void;
-  terminalResize(cols: number, rows: number): void;
-  onTerminal(listener: (event: TerminalEvent) => void): () => void;
+  startTerminal(reviewRoot?: string): Promise<void>;
+  stopReviewTerminal(root: string): void;
+  terminalInput(data: string, reviewRoot?: string): void;
+  terminalResize(cols: number, rows: number, reviewRoot?: string): void;
+  onTerminal(listener: (event: TerminalEvent) => void, reviewRoot?: string): () => void;
   onSave(listener: () => void): () => void;
 }

@@ -14,7 +14,6 @@ import { Account } from "./account";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, cp, access } from "node:fs/promises";
 import { ComposerStore, defaultModel, validateModel } from "./composer";
-import { openRepositoryTerminal } from "./repository-terminal";
 import {
   fetchRemotes,
   searchHistory,
@@ -128,18 +127,22 @@ function currentAgent() {
     },
   ));
 }
-let terminal: pty.IPty | undefined;
+// The empty key belongs to the chat workspace. Review terminals use their repository root.
+const terminals = new Map<string, { child?: pty.IPty }>();
 let dirty = false;
 let closing = false;
 let prompting = false;
 const settingsFile = () => path.join(dataRoot, "workspace.json");
-const sendTerminal = (event: TerminalEvent) => {
-  if (!window.isDestroyed()) window.webContents.send("terminal:event", event);
-};
-function stopTerminal() {
-  const old = terminal;
-  terminal = undefined;
-  old?.kill();
+function sendTerminal(event: TerminalEvent, key: string) {
+  if (!window.isDestroyed()) window.webContents.send("terminal:event", event, key);
+}
+function stopTerminal(key: string) {
+  const session = terminals.get(key);
+  terminals.delete(key);
+  session?.child?.kill();
+}
+function stopAllTerminals() {
+  for (const key of terminals.keys()) stopTerminal(key);
 }
 function current() {
   if (!workspace) throw new Error("请先添加工作目录。");
@@ -168,7 +171,7 @@ async function selectRepository(root: string) {
     "utf8",
   );
   if (workspace?.root !== next.root) {
-    stopTerminal();
+    stopTerminal("");
   }
   workspace = next;
   dirty = false;
@@ -194,7 +197,7 @@ async function ensureGithub(login: string) {
 async function deactivate() {
   githubLogin?.abort();
   figmaLogin?.abort();
-  stopTerminal();
+  stopAllTerminals();
   await agent?.close();
   agent = undefined;
   workspace = undefined;
@@ -579,10 +582,6 @@ function registerIPC() {
       return searchHistory(root, query, cursor, options);
     },
   );
-  handle("review:terminal", async (root: string) => {
-    await reviewWorkspace(root);
-    await openRepositoryTerminal(root);
-  });
   handle("review:fetch", async (root: string) => {
     await reviewWorkspace(root);
     await fetchRemotes(root);
@@ -1000,70 +999,83 @@ function registerIPC() {
     dirty = value === true;
     window.setDocumentEdited(dirty);
   });
-  handle("terminal:start", () => {
-    const repo = current();
-    stopTerminal();
-    const env: Record<string, string> = {};
-    // A terminal does not inherit model credentials or the app's arbitrary environment.
-    const allowed = [
-      "PATH",
-      "HOME",
-      "USERPROFILE",
-      "USER",
-      "LOGNAME",
-      "SHELL",
-      "SystemRoot",
-      "WINDIR",
-      "COMSPEC",
-      "PATHEXT",
-      "APPDATA",
-      "LOCALAPPDATA",
-      "TEMP",
-      "TMP",
-      "TMPDIR",
-      "LANG",
-      "LC_ALL",
-      "SSH_AUTH_SOCK",
-      "HOMEDRIVE",
-      "HOMEPATH",
-    ];
-    for (const key of allowed)
-      if (process.env[key]) env[key] = process.env[key]!;
-    env.TERM = "xterm-256color";
-    env.COLORTERM = "truecolor";
-    const shell =
-      process.platform === "win32"
-        ? "powershell.exe"
-        : process.env.SHELL || "/bin/zsh";
-    const child = pty.spawn(
-      shell,
-      process.platform === "win32" ? ["-NoLogo"] : ["-l"],
-      {
-        name: "xterm-256color",
-        cwd: repo.root,
-        env,
-        cols: 100,
-        rows: 14,
-      },
-    );
-    terminal = child;
-    child.onData((data) => {
-      if (terminal === child) sendTerminal({ type: "data", data });
-    });
-    child.onExit(({ exitCode }) => {
-      if (terminal === child) {
-        terminal = undefined;
-        sendTerminal({ type: "exit", code: exitCode });
-      }
-    });
+  handle("terminal:start", async (reviewRoot?: string) => {
+    const key = reviewRoot ?? "";
+    stopTerminal(key);
+    const session: { child?: pty.IPty } = {};
+    terminals.set(key, session);
+    try {
+      const repo = reviewRoot === undefined ? current() : await reviewWorkspace(reviewRoot);
+      if (terminals.get(key) !== session) return;
+      const env: Record<string, string> = {};
+      // A terminal does not inherit model credentials or the app's arbitrary environment.
+      const allowed = [
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "SystemRoot",
+        "WINDIR",
+        "COMSPEC",
+        "PATHEXT",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "SSH_AUTH_SOCK",
+        "HOMEDRIVE",
+        "HOMEPATH",
+      ];
+      for (const key of allowed)
+        if (process.env[key]) env[key] = process.env[key]!;
+      env.TERM = "xterm-256color";
+      env.COLORTERM = "truecolor";
+      const shell =
+        process.platform === "win32"
+          ? "powershell.exe"
+          : process.env.SHELL || "/bin/zsh";
+      const child = pty.spawn(
+        shell,
+        process.platform === "win32" ? ["-NoLogo"] : ["-l"],
+        {
+          name: "xterm-256color",
+          cwd: repo.root,
+          env,
+          cols: 100,
+          rows: 14,
+        },
+      );
+      session.child = child;
+      child.onData((data) => {
+        if (terminals.get(key) === session) sendTerminal({ type: "data", data }, key);
+      });
+      child.onExit(({ exitCode }) => {
+        if (terminals.get(key) === session) {
+          terminals.delete(key);
+          sendTerminal({ type: "exit", code: exitCode }, key);
+        }
+      });
+    } catch (error) {
+      if (terminals.get(key) === session) stopTerminal(key);
+      throw error;
+    }
   });
-  ipcMain.on("terminal:input", (event, data) => {
+  ipcMain.on("terminal:stop", (event, key: string) => {
+    trusted(event);
+    if (activeUser && account.user && key) stopTerminal(key);
+  });
+  ipcMain.on("terminal:input", (event, data, key = "") => {
     trusted(event);
     if (!activeUser || !account.user) return;
     if (typeof data === "string" && data.length <= 64 * 1024)
-      terminal?.write(data);
+      terminals.get(key)?.child?.write(data);
   });
-  ipcMain.on("terminal:resize", (event, cols, rows) => {
+  ipcMain.on("terminal:resize", (event, cols, rows, key = "") => {
     trusted(event);
     if (!activeUser || !account.user) return;
     if (
@@ -1074,7 +1086,7 @@ function registerIPC() {
       rows >= 1 &&
       rows <= 300
     )
-      terminal?.resize(cols, rows);
+      terminals.get(key)?.child?.resize(cols, rows);
   });
 }
 
@@ -1131,10 +1143,10 @@ app.whenReady().then(() => {
     (_contents, _permission, callback) => callback(false),
   );
   window.webContents.session.setPermissionCheckHandler(() => false);
-  window.webContents.on("did-start-loading", stopTerminal);
+  window.webContents.on("did-start-loading", stopAllTerminals);
   window.on("close", (event) => {
     if (!dirty || closing) {
-      stopTerminal();
+      stopAllTerminals();
       return;
     }
     event.preventDefault();
@@ -1152,7 +1164,7 @@ app.whenReady().then(() => {
       });
   });
   window.on("closed", () => {
-    stopTerminal();
+    stopAllTerminals();
     agent?.stop();
   });
   registerIPC();

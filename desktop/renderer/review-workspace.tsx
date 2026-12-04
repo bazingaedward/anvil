@@ -19,6 +19,7 @@ import type {
   ReviewHistory,
 } from "../shared/api";
 import { CodeDiff } from "./code-editor";
+import { TerminalPanel } from "./terminal-panel";
 import { ReviewSearchPanel } from "./review-search";
 import { graphRows } from "./review-graph";
 const name = (root: string) => root.split(/[\\/]/).pop() || root;
@@ -262,7 +263,7 @@ export function ReviewWorkspace({
               <button onClick={() => void add()}>打开仓库…</button>
             </div>
           )}
-          {repositories.map((root) => (
+          {visible.map((root) => (
             <div
               key={root}
               className="review-repository-view"
@@ -315,7 +316,7 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
   const [stash, setStash] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [historyCommit, setHistoryCommit] = useState("");
-  const [terminalBusy, setTerminalBusy] = useState(false);
+  const [terminal, setTerminal] = useState<"new" | "open" | "hidden">("new");
   const searchButton = useRef<HTMLButtonElement>(null);
   const graph = useRef<HTMLDivElement>(null);
   function closeSearch() {
@@ -325,6 +326,7 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
   useEffect(() => {
     if (!active) return;
     const key = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest(".terminal-panel")) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
         setSearchOpen(true);
@@ -336,16 +338,6 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [active, searchOpen]);
-  async function openTerminal() {
-    setTerminalBusy(true);
-    try {
-      await window.anvil.openRepositoryTerminal(root);
-    } catch (e) {
-      setFetchNotice({ message: String(e), failed: true });
-    } finally {
-      setTerminalBusy(false);
-    }
-  }
   const [diff, setDiff] = useState<DiffDocument>();
   const [patch, setPatch] = useState("");
   const [selected, setSelected] = useState("");
@@ -498,10 +490,10 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
             <Search size={18} />
           </button>
           <button
-            title="在终端中打开仓库"
-            aria-label="在终端中打开仓库"
-            disabled={terminalBusy}
-            onClick={() => void openTerminal()}
+            title={terminal === "open" ? "收起仓库终端" : "打开仓库终端"}
+            aria-label="仓库终端"
+            aria-expanded={terminal === "open"}
+            onClick={() => setTerminal(value => value === "open" ? "hidden" : "open")}
           >
             <TerminalSquare size={19} />
           </button>
@@ -789,6 +781,16 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
             )}
           </aside>
           {detail}
+        </div>
+      )}
+      {terminal !== "new" && (
+        <div className="review-terminal-dock" hidden={terminal !== "open"}>
+          <TerminalPanel
+            root={root}
+            reviewRoot={root}
+            hidden={!active || terminal !== "open"}
+            onError={error => setFetchNotice({ message: String(error), failed: true })}
+          />
         </div>
       )}
     </section>
