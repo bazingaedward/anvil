@@ -1,3 +1,4 @@
+import { imageMime } from "./image-mime";
 import { codexModel, modelBaseURL, protocols } from "../shared/providers";
 import {
   mkdirSync,
@@ -139,20 +140,7 @@ export class ComposerStore {
     )
       throw new Error("Attachments must be non-empty and at most 5 MB.");
     const data = Buffer.from(bytes);
-    const hex = data.subarray(0, 12).toString("hex");
-    const mime = hex.startsWith("89504e470d0a1a0a")
-      ? "image/png"
-      : hex.startsWith("ffd8ff")
-        ? "image/jpeg"
-        : data
-              .subarray(0, 6)
-              .toString()
-              .match(/^GIF8[79]a$/)
-          ? "image/gif"
-          : data.subarray(0, 4).toString() === "RIFF" &&
-              data.subarray(8, 12).toString() === "WEBP"
-            ? "image/webp"
-            : "text/plain";
+    const mime = imageMime(data) ?? "text/plain";
     let content: string;
     if (mime.startsWith("image/"))
       content = `data:${mime};base64,${data.toString("base64")}`;

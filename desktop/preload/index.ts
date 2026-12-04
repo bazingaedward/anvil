@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { DesktopAPI, TerminalEvent, AgentTask } from "../shared/api";
 const api: DesktopAPI = {
+  readLinkedImage: (taskID, href, requestAccess) => ipcRenderer.invoke("links:image", taskID, href, requestAccess),
   readLinkedDocument: (taskID, href) => ipcRenderer.invoke("links:document", taskID, href),
   openExternalLink: (url) => ipcRenderer.invoke("links:open", url),
   copyText: (text) => ipcRenderer.invoke("clipboard:write-text", text),

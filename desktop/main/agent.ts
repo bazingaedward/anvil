@@ -372,20 +372,30 @@ export class Agent {
     return view;
   }
   async readLinkedDocument(taskID: string, href: string, confirmExternal: (file: string) => Promise<boolean>) {
+    const link = await this.linkedFile(taskID, href, /\.(md|markdown)$/i, confirmExternal);
+    if (!link) return null;
+    const document = await link.workspace.read(link.relative);
+    return { name: path.basename(link.relative), content: document.content };
+  }
+  async readLinkedImage(taskID: string, href: string, confirmExternal: (file: string) => Promise<boolean>) {
+    const link = await this.linkedFile(taskID, href, /\.(png|jpe?g|gif|webp)$/i, confirmExternal);
+    return link ? link.workspace.readImage(link.relative) : null;
+  }
+  private async linkedFile(taskID: string, href: string, extension: RegExp, confirmExternal: (file: string) => Promise<boolean>) {
     const task = this.tasks.find(item => item.id === taskID);
     if (!task || typeof href !== "string" || href.length > 8192)
       throw Error("无效的文档链接。");
     const location = href.split(/[?#]/, 1)[0];
     const file = /^file:/i.test(location) ? fileURLToPath(location) : decodeURIComponent(location);
-    if (!/\.(md|markdown)$/i.test(file) || file.includes("\0"))
-      throw Error("请选择 Markdown 文档。");
+    if (!extension.test(file) || file.includes("\0") || /^[\\/]{2}/.test(file))
+      throw Error("不支持预览此文件格式。");
     const roots = this.store.get(task.conversationID).folders || [];
     const privateRoot = this.privateWorkspace(task.conversationID);
     const cwd = task.directory || roots[0] || privateRoot;
     const linkedPath = path.resolve(cwd, file);
     try {
       const target = await realpath(linkedPath);
-      if (!/\.(md|markdown)$/i.test(target)) throw Error("请选择 Markdown 文档。");
+      if (!extension.test(target)) throw Error("不支持预览此文件格式。");
       let root = [...roots, privateRoot].find(folder => {
         const relative = path.relative(folder, target);
         return relative && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
@@ -396,8 +406,7 @@ export class Agent {
       }
       const workspace = await Workspace.open(root);
       if (workspace.root !== root) throw Error("工作目录已改变，请重新选择。");
-      const document = await workspace.read(path.relative(root, target));
-      return { name: path.basename(target), content: document.content };
+      return { workspace, relative: path.relative(root, target) };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT")
         throw Error(`找不到文档：${linkedPath}`);

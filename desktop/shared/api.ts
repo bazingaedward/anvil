@@ -234,6 +234,7 @@ export type ReviewOptions = {
   stash?: boolean;
 };
 export interface DesktopAPI {
+  readLinkedImage(taskID: string, href: string, requestAccess: boolean): Promise<string | null>;
   readLinkedDocument(taskID: string, href: string): Promise<{ name: string; content: string } | null>;
   openExternalLink(url: string): Promise<void>;
   copyText(text: string): Promise<void>;

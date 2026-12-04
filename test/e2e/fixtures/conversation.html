@@ -78,6 +78,11 @@
           return tasks[0];
         },
         copyText: async text => { window.calls.push({type:"copy",text}); },
+        readLinkedImage: async (id, href, requestAccess) => {
+          if (href === "/external/qr.png" && !requestAccess) return null;
+          if (id !== tasks[0].id) throw Error("无效任务");
+          return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=";
+        },
         readLinkedDocument: async (id, href) => {
           if (href === "/external/memory.md") return null;
           if (href !== "/project/docs/design.md" || id !== tasks[0].id) throw Error("文档不存在");

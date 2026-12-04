@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, X } from "lucide-react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -51,6 +51,27 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
+function ReplyImage({ taskID, src, alt }: { taskID: string; src: string; alt: string }) {
+  const [image, setImage] = useState<string | null>();
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setImage(undefined);
+    setError(false);
+    window.anvil.readLinkedImage(taskID, src, attempt > 0).then(
+      result => { if (active) setImage(result); },
+      () => { if (active) setError(true); },
+    );
+    return () => { active = false; };
+  }, [taskID, src, attempt]);
+  if (error) return <span>{alt}（图片无法显示）</span>;
+  if (image === null)
+    return <button type="button" onClick={() => setAttempt(n => n + 1)}>允许查看图片 · {alt}</button>;
+  if (!image) return <span>{alt}</span>;
+  return <img className="reply-image" src={image} alt={alt} onError={() => setError(true)} />;
+}
+
 export function MarkdownResponse({
   text,
   taskID,
@@ -58,6 +79,12 @@ export function MarkdownResponse({
   text: string;
   taskID?: string;
 }) {
+  const imageRenderer = useMemo(() => function Image({ src, alt }: { src?: string | Blob; alt?: string }) {
+    if (!taskID || typeof src !== "string" || !src || /^(?:https?:|[/\\]{2})/i.test(src) ||
+        !/\.(png|jpe?g|gif|webp)(?:[?#].*)?$/i.test(src))
+      return <span>{alt || "图片"}</span>;
+    return <ReplyImage key={src} taskID={taskID} src={src} alt={alt || "图片"} />;
+  }, [taskID]);
   const [document, setDocument] = useState<{ name: string; content: string }>();
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -81,7 +108,7 @@ export function MarkdownResponse({
         remarkPlugins={[remarkGfm]}
         skipHtml
         urlTransform={(value, key) =>
-          key === "href" && /^(file:\/\/|[a-z]:[\\/])/i.test(value)
+          (key === "href" || key === "src") && /^(file:\/\/|[a-z]:[\\/])/i.test(value)
             ? value
             : defaultUrlTransform(value)
         }
@@ -103,7 +130,7 @@ export function MarkdownResponse({
             ) : (
               <span>{children}</span>
             ),
-          img: ({ alt }) => <span>{alt || "图片"}</span>,
+          img: imageRenderer,
           table: ({ children }) => (
             <div className="markdown-table">
               <table>{children}</table>

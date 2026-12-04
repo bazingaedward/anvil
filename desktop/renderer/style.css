@@ -3276,3 +3276,10 @@ kbd {
 .mcp-field { display: grid; gap: 4px; margin-bottom: 10px; }
 .mcp-field small { color: var(--muted, #aaa); }
 .mcp-field input, .mcp-field select { min-width: 0; padding: 6px 8px; font: inherit; }
+
+.markdown-response .reply-image {
+  display: block;
+  max-width: 100%;
+  max-height: 32rem;
+  object-fit: contain;
+}

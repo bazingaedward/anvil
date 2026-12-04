@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { imageMime } from "./image-mime";
 import { isUtf8 } from "node:buffer";
 import {
   lstat,
@@ -194,6 +195,17 @@ export class Workspace {
       content: this.decode(data),
       version: version(data),
     };
+  }
+
+  async readImage(relative: string) {
+    const target = await this.resolve(relative);
+    const stat = await lstat(target);
+    const limit = 5 * 1024 * 1024;
+    if (!stat.isFile() || stat.size > limit) throw Error("请选择不超过 5 MiB 的图片文件。");
+    const data = await readFile(target);
+    const mime = imageMime(data);
+    if (!mime || data.length > limit) throw Error("无法预览此图片。");
+    return `data:${mime};base64,${data.toString("base64")}`;
   }
 
   async save(document: FileDocument) {

@@ -456,6 +456,24 @@ test("opens a local design document from an answer and reports a missing link", 
   await expect(page.getByRole("alert")).toContainText("文档不存在");
 });
 
+test("renders local Markdown images inline and waits for a click to request external images", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("显示二维码");
+  await input.press("Enter");
+  await expect(page.locator(".agent-task")).toHaveCount(1);
+  await page.evaluate(() => (window as any).finishResponse({
+    text: "![飞书授权二维码](/project/qr.png)\n\n![外部二维码](/external/qr.png)",
+  }));
+  for (const name of ["飞书授权二维码", "外部二维码"]) {
+    if (name === "外部二维码")
+      await page.getByRole("button", { name: "允许查看图片 · 外部二维码" }).click();
+    const image = page.getByRole("img", { name, exact: true });
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1);
+  }
+});
+
 test("the sidebar marks only the running chat, including when reading another chat", async ({ page }) => {
   await page.goto(url + "test/e2e/fixtures/conversation.html?archive");
   const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });

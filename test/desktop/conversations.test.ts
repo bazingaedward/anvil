@@ -383,6 +383,15 @@ test("document links in saved replies resolve against their task and current fol
     }
     assert.deepEqual(prompts, [external, external]);
     await assert.rejects(agent.readLinkedDocument("reply", "missing.md", unexpectedPrompt), /找不到文档/);
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=", "base64");
+    const preview = `data:image/png;base64,${png.toString("base64")}`;
+    writeFileSync(path.join(project, "qr.png"), png);
+    assert.equal(await agent.readLinkedImage("reply", "qr.png", unexpectedPrompt), preview);
+    writeFileSync(path.join(root, "elsewhere.png"), png);
+    assert.equal(await agent.readLinkedImage("reply", "../elsewhere.png", deny), null);
+    assert.equal(await agent.readLinkedImage("reply", "../elsewhere.png", allow), preview);
+    writeFileSync(path.join(project, "invalid.png"), "<html>not an image</html>");
+    await assert.rejects(agent.readLinkedImage("reply", "invalid.png", unexpectedPrompt), /无法预览/);
     await agent.revokeFolder(chat.id, project);
     assert.equal(await agent.readLinkedDocument("reply", file, deny), null);
     assert.equal(prompts.at(-1), file);

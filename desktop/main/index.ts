@@ -345,18 +345,22 @@ function registerIPC() {
     if (typeof text !== "string") throw new Error("Invalid clipboard text.");
     clipboard.writeText(text);
   });
+  const confirmExternalPreview = async (file: string) => {
+    const result = await dialog.showMessageBox(window, {
+      type: "question",
+      message: "允许预览工作目录外的文件？",
+      detail: file,
+      buttons: ["允许并打开", "取消"],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    return result.response === 0;
+  };
   handle("links:document", (taskID: string, href: string) =>
-    currentAgent().readLinkedDocument(taskID, href, async file => {
-      const result = await dialog.showMessageBox(window, {
-        type: "question",
-        message: "允许预览工作目录外的文档？",
-        detail: file,
-        buttons: ["允许并打开", "取消"],
-        defaultId: 1,
-        cancelId: 1,
-      });
-      return result.response === 0;
-    }),
+    currentAgent().readLinkedDocument(taskID, href, confirmExternalPreview),
+  );
+  handle("links:image", (taskID: string, href: string, requestAccess: boolean) =>
+    currentAgent().readLinkedImage(taskID, href, requestAccess === true ? confirmExternalPreview : async () => false),
   );
   handle("links:open", async (value) => {
     if (typeof value !== "string" || value.length > 8192)
