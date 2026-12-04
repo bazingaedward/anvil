@@ -27,6 +27,7 @@ import { elicitationResult, type Elicitation } from "../shared/elicitation";
 
 type RecordTask = StoredTask;
 type Active = {
+  authorization?: AgentTask["authorization"];
   pendingQuestionAnswers?: Set<string>;
   elicitations?: Map<string, Elicitation>;
   extensions?: TaskExtensions;
@@ -369,6 +370,8 @@ export class Agent {
     const active = this.running.get(task.conversationID);
     if (task.status === "running" && active?.task === task && active.elicitations?.size)
       view.elicitations = [...active.elicitations.values()];
+    if (task.status === "running" && active?.task === task && active.authorization)
+      view.authorization = active.authorization;
     return view;
   }
   async readLinkedDocument(taskID: string, href: string, confirmExternal: (file: string) => Promise<boolean>) {
@@ -777,7 +780,7 @@ export class Agent {
             () => {
               const now = Date.now();
               const waiting =
-                active.elicitations?.size ||
+                active.authorization || active.elicitations?.size ||
                 task.questions?.some(
                   (group) => group.blocking && !group.answer,
                 );
@@ -1052,6 +1055,10 @@ export class Agent {
               });
               break;
             }
+            case "authorization":
+              if (!managed) throw Error("Unexpected authorization event");
+              active.authorization = event.card ?? undefined;
+              break;
             case "elicitation":
               if (!managed) throw Error("Unexpected MCP interaction");
               (active.elicitations ??= new Map()).set(
@@ -1150,6 +1157,7 @@ export class Agent {
       };
     } finally {
       if (active.runtime === runtime) {
+        active.authorization = undefined;
         active.elicitations?.clear();
         active.runtime = undefined;
       }

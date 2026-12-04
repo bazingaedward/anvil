@@ -1,3 +1,4 @@
+import { larkVerificationUrl, type AuthorizationWait } from "../shared/authorization";
 import { parseElicitation, type Elicitation } from "../shared/elicitation";
 import { diagnostic, diagnosticState } from "./diagnostics";
 import { spawn } from "node:child_process";
@@ -44,6 +45,7 @@ export type RuntimeEvent =
       summary?: string;
       status: "running" | "completed" | "failed";
     }
+  | { type: "authorization"; card: AuthorizationWait | null }
   | { type: "elicitation"; card: Elicitation }
   | { type: "questions"; group: AgentQuestionGroup }
   | {
@@ -166,6 +168,17 @@ function decode(
       status: m.status,
       summary: m.summary,
     };
+  if (m.type === "authorization") {
+    const card = m.card;
+    if (card === null) return { type: "authorization", card };
+    if (card?.provider === "飞书 / Lark" && larkVerificationUrl(card.url) &&
+      Array.isArray(card.scopes) && card.scopes.length <= 64 &&
+      card.scopes.every((s: unknown) => typeof s === "string" && s.length <= 128) &&
+      (card.qr === undefined || (typeof card.qr === "string" && card.qr.length <= 180000 &&
+        /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(card.qr))))
+      return { type: "authorization", card: { provider: card.provider, scopes: card.scopes, url: card.url, qr: card.qr } };
+    throw Error("Invalid authorization event");
+  }
   if (m.type === "elicitation")
     return { type: "elicitation", card: parseElicitation(m.id, m.params) };
   if (m.type === "questions")

@@ -1068,6 +1068,18 @@ export function ConversationWorkspace({
                       start={messages.at(-1)?.offset}
                     />
                   )}
+                  {task.authorization && (
+                    <section className="agent-questions" aria-label="等待授权">
+                      <header>等待{task.authorization.provider}授权</header>
+                      <p>请求权限：{task.authorization.scopes.join("、")}</p>
+                      <button type="button" onClick={() => void window.anvil
+                        .openExternalLink(task.authorization!.url).catch(e => setAgentError(String(e)))}>
+                        打开授权页面
+                      </button>
+                      {task.authorization.qr && <p><img width={192} height={192} src={task.authorization.qr} alt="扫码授权" /></p>}
+                      <small>授权完成后会自动继续，可以先切换到其他聊天。</small>
+                    </section>
+                  )}
                   {task.elicitations?.map((card) => (
                     <McpRequest
                       key={card.id}

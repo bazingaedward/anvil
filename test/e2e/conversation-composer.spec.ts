@@ -552,3 +552,25 @@ test("sending from history jumps to the bottom once for steering, queued and reg
   await page.getByRole("button", { name: "发送消息", exact: true }).click();
   await expectBottom();
 });
+
+test("device authorization stays visible after opening the link and clears on provider completion", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html");
+  const input = page.getByRole("textbox", { name: "向 Anvil 发送消息" });
+  await input.fill("读取飞书文档");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  await page.evaluate(() => (window as any).finishResponse({
+    status: "running", text: "", endedAt: undefined,
+    authorization: {
+      provider: "飞书 / Lark", scopes: ["docs:read"], url: "https://accounts.feishu.cn/verify",
+      qr: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+    },
+  }));
+  const card = page.getByRole("region", { name: "等待授权" });
+  await expect(card.getByRole("img", { name: "扫码授权" })).toBeVisible();
+  await card.getByRole("button", { name: "打开授权页面" }).click();
+  await expect(card).toBeVisible();
+  await page.evaluate(() => (window as any).finishResponse({ authorization: undefined }));
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText("回答完成", { exact: true })).toBeVisible();
+});

@@ -4,7 +4,7 @@ import type { AgentTask } from "../shared/api";
 
 export function taskProgressLabel(task: AgentTask): string {
   if (task.phase === "stopping") return "正在停止…";
-  if (task.permissions.length) return "等待授权";
+  if (task.authorization || task.permissions.length) return "等待授权";
   if (
     task.questions?.some(
       (group) => group.blocking && !group.answer && !group.readOnly,
@@ -46,6 +46,7 @@ export function TaskDuration({ task }: { task: AgentTask }) {
 
 export function TaskProgress({ task }: { task: AgentTask }) {
   const paused =
+    task.authorization ||
     task.permissions.length ||
     task.phase === "stopping" ||
     task.questions?.some(

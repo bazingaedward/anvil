@@ -137,6 +137,7 @@ export type AgentTask = {
     handoffRevision: number | null;
     sourceTaskID: string | null;
   };
+  authorization?: import("./authorization").AuthorizationWait;
   elicitations?: import("./elicitation").Elicitation[];
   questions?: AgentQuestionGroup[];
   model?: ModelProfile;

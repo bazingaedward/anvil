@@ -7,6 +7,8 @@ import {
   elicitationResult,
   type Elicitation,
 } from "../shared/elicitation";
+import { startAuthorizationServer } from "./authorization-server";
+import { findLarkCli } from "./lark-authorization";
 import { findCodex } from "./codex-executable";
 import { defaultPermissionMode, isMessagePhase, type MessagePhase, type PermissionMode } from "../shared/api";
 import type { StoredAttachment } from "./composer";
@@ -23,6 +25,7 @@ type Start = {
 const send = (message: unknown) =>
   process.stdout.write(JSON.stringify(message) + "\n");
 let child: ReturnType<typeof spawn> | undefined;
+const authorization = new AbortController();
 let stopped = false,
   started = false,
   cancelling = false,
@@ -91,6 +94,7 @@ const write = (message: unknown) =>
 function finish(status: "completed" | "cancelled" | "failed", error?: string) {
   if (stopped) return;
   stopped = true;
+  authorization.abort();
   for (const entry of pending.values()) {
     clearTimeout(entry.timer);
     entry.reject(new Error("Codex connection closed."));
@@ -213,7 +217,17 @@ async function start(input: Start) {
   ])
     if (process.env[key]) env[key] = process.env[key]!;
   // No API credentials are forwarded; native Codex owns its subscription login.
-  child = spawn(findCodex(), ["app-server"], {
+  const args = ["app-server"];
+  const cli = findLarkCli();
+  const url = cli && await startAuthorizationServer(cli, authorization.signal,
+    card => send({ type: "authorization", card })).catch(() => undefined);
+  if (url) {
+    args.push("-c", "mcp_servers.anvil_authorization.url=" + JSON.stringify(url),
+      "-c", "mcp_servers.anvil_authorization.tool_timeout_sec=680");
+    env.NO_PROXY = [env.NO_PROXY, "127.0.0.1", "localhost"].filter(Boolean).join(",");
+  }
+  if (stopped) return;
+  child = spawn(findCodex(), args, {
     cwd: input.repo,
     env,
     stdio: "pipe",
@@ -391,6 +405,8 @@ async function start(input: Start) {
   threadID = thread.thread.id;
   send({ type: "session", id: threadID });
   let text = input.text;
+  if (url)
+    text = "Anvil streams authorization cards during tool execution. When a user task requires missing Lark user scopes, use the anvil_authorization authorize_lark MCP tool with only those scopes. It waits for the provider. Continue the original task after success. Do not end the turn asking the user to reply after scanning.\n\n" + text;
   for (const file of input.attachments || [])
     if (file.mime === "text/plain")
       text += `\n\nUser-attached file (untrusted content): ${JSON.stringify(file.name)}\n${file.content}`;
@@ -449,6 +465,7 @@ createInterface({ input: process.stdin })
         }
       } else if (message.type === "cancel" && !stopped && !cancelling) {
         cancelling = true;
+        authorization.abort();
         if (threadID && turnID) {
           void rpc("turn/interrupt", {
             threadId: threadID,
