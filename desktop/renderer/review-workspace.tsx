@@ -318,6 +318,12 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
   const [historyCommit, setHistoryCommit] = useState("");
   const [terminal, setTerminal] = useState<"new" | "open" | "hidden">("new");
   const searchButton = useRef<HTMLButtonElement>(null);
+  const historyPanes = useRef<HTMLDivElement>(null);
+  const grabOffset = useRef(0);
+  const [detailPercent, setDetailPercent] = useState(45);
+  function resizeDetail(percent: number) {
+    setDetailPercent(Math.min(80, Math.max(20, percent)));
+  }
   const graph = useRef<HTMLDivElement>(null);
   function closeSearch() {
     setSearchOpen(false);
@@ -441,11 +447,36 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
   const detail = (
     <div className="review-detail">
       <header>
-        <span>
-          {selected.length >= 40 && mode === "history"
-            ? `${base ? base.slice(0, 8) + " → " : ""}${selected.slice(0, 8)}`
-            : selected || "选择文件查看变更"}
-        </span>
+        {mode === "history" ? (
+          <span
+            className="commit-detail-resizer"
+            role="separator"
+            tabIndex={0}
+            aria-label="调整提交详情高度"
+            aria-orientation="horizontal"
+            aria-valuemin={20}
+            aria-valuemax={80}
+            aria-valuenow={Math.round(detailPercent)}
+            title="上下拖动调整提交详情高度"
+            onPointerDown={event => {
+              if (!event.isPrimary || event.button !== 0) return;
+              grabOffset.current = event.clientY - event.currentTarget.closest(".review-detail")!.getBoundingClientRect().top;
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={event => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              const bounds = historyPanes.current!.getBoundingClientRect();
+              if (bounds.height) resizeDetail(100 * (bounds.bottom - event.clientY + grabOffset.current) / bounds.height);
+            }}
+            onKeyDown={event => {
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              resizeDetail(detailPercent + (event.key === "ArrowUp" ? 5 : -5));
+            }}
+          >
+            {base ? base.slice(0, 8) + " → " : ""}{selected.slice(0, 8)}
+          </span>
+        ) : <span>{selected || "选择文件查看变更"}</span>}
         {selected && (
           <button aria-label="关闭变更" onClick={clear}>
             <X size={16} />
@@ -641,10 +672,9 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
               </button>
             </div>
           )}
-          <div
-            ref={graph}
-            className={`graph-scroll ${selected ? "has-detail" : ""}`}
-          >
+          <div className="review-history-panes" ref={historyPanes}
+            style={{ gridTemplateRows: selected ? `minmax(0, 1fr) ${detailPercent}%` : "minmax(0, 1fr)" }}>
+          <div ref={graph} className="graph-scroll">
             <table className="commit-table">
               <thead>
                 <tr>
@@ -747,6 +777,7 @@ function RepositoryReview({ root, active }: { root: string; active: boolean }) {
             )}
           </div>
           {selected && detail}
+          </div>
         </>
       ) : (
         <div className="review-changes">

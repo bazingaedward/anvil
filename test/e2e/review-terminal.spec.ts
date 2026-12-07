@@ -10,6 +10,8 @@ test("graph terminal runs in its own repository and retains the shell when hidde
   for (const root of roots) {
     await mkdir(root);
     await git(root, ["init"]);
+    await git(root, ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+      "-c", "commit.gpgSign=false", "commit", "--allow-empty", "-m", "Resize fixture"]);
   }
   const env = { ...process.env, ANVIL_TEST_USER_DATA: path.join(temp, "profile") };
   delete (env as NodeJS.ProcessEnv).ELECTRON_RUN_AS_NODE;
@@ -44,6 +46,24 @@ test("graph terminal runs in its own repository and retains the shell when hidde
     for (const [index, root] of roots.entries()) {
       await add.click();
       await expect(page.getByRole("heading", { name: path.basename(root), exact: true })).toBeVisible();
+      if (index === 0) {
+        await page.getByTitle("查看提交变更").click();
+        const handle = page.getByRole("separator", { name: "调整提交详情高度" });
+        const detail = page.locator(".review-detail:visible");
+        const bounds = (await handle.boundingBox())!;
+        const height = () => detail.evaluate(el => el.getBoundingClientRect().height);
+        const initial = await height();
+        const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y - 50, { steps: 5 });
+        await expect.poll(height).toBeGreaterThan(initial + 40);
+        await page.mouse.move(x, y + 30, { steps: 5 });
+        await page.mouse.up();
+        await expect.poll(height).toBeLessThan(initial - 20);
+        await page.getByRole("button", { name: "关闭变更" }).click();
+        await expect(handle).toHaveCount(0);
+      }
       await toggle.click();
       await expect(input).toBeFocused();
       const marker = "repo-" + index;
