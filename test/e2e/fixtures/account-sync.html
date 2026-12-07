@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><body><div id="root"></div>
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { AccountGate } from "/desktop/renderer/account.tsx";
+const session = { user: { id: "test", name: "测试" }, config: { models: [], preferences: {} } };
+window.anvil = {
+  accountStatus: async () => {
+    if (window.syncResult === "timeout")
+      throw new Error("Error invoking remote method 'account:status': TimeoutError: The operation was aborted due to timeout");
+    if (window.syncResult === "expired") return { user: null, sessionExpired: true };
+    return session;
+  },
+  accountLogout: async () => { throw new Error("退出操作失败"); },
+  onAccountChange: () => () => {},
+};
+createRoot(document.getElementById("root")).render(React.createElement(AccountGate, null, "当前聊天"));
+</script></body></html>

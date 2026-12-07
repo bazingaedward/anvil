@@ -29,6 +29,7 @@ export class Account {
   snapshot?: { revision: number; config: CloudConfig };
   private token = "";
   private checked = 0;
+  private sessionExpired = false;
   private pending?: { id: string; verifier: string; expires: number };
   private queue: Promise<unknown> = Promise.resolve();
   constructor(
@@ -57,6 +58,7 @@ export class Account {
       config = { ...config, models, preferences: useLocal ? {defaultModelID: codexModel.id} : config.preferences };
     }
     return {
+      sessionExpired: this.sessionExpired,
       copilotConnected: this.copilotConnected,
       user: this.user,
       revision: this.snapshot?.revision || 0,
@@ -70,12 +72,13 @@ export class Account {
     data?: unknown,
     anonymous = false,
   ): Promise<T> {
+    const token = this.token;
     const response = await this.fetchAccount(CLOUD_URL + route, {
       method,
       headers: {
         "Content-Type": "application/json",
-        ...(!anonymous && this.token
-          ? { Authorization: `Bearer ${this.token}` }
+        ...(!anonymous && token
+          ? { Authorization: `Bearer ${token}` }
           : {}),
       },
       body: data === undefined ? undefined : JSON.stringify(data),
@@ -83,7 +86,7 @@ export class Account {
       signal: AbortSignal.timeout(15000),
     });
     if (response.status === 401 && !anonymous) {
-      this.clear();
+      if (token && token === this.token) this.clear(true);
       throw new Error("Your session expired. Sign in again.");
     }
     if (response.status === 409)
@@ -142,11 +145,12 @@ export class Account {
       writeFileSync(path.join(this.root, "account.session"), encrypted);
       this.token = result.token;
       this.pending = undefined;
-      await this.require();
+      this.sessionExpired = false;
     } catch (error) {
       this.clear();
       throw error;
     }
+    await this.require();
     return true;
   }
   async refresh() {
@@ -200,7 +204,8 @@ export class Account {
       this.clear();
     }
   }
-  clear() {
+  clear(expired = false) {
+    this.sessionExpired = expired;
     this.token = "";
     this.user = null;
     this.snapshot = undefined;

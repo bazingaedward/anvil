@@ -11,7 +11,8 @@ test("account login keeps token out of renderer state, serializes revisions, pre
   const token = "T".repeat(43);
   let revision = 1,
     conflict = false,
-    revoked = false;
+    revoked = false,
+    offline = false;
   const config = {
     models: [defaultModel],
     groups: [],
@@ -46,6 +47,7 @@ test("account login keeps token out of renderer state, serializes revisions, pre
       (options?.headers as Record<string, string>).Authorization,
       "Bearer " + token,
     );
+    if (offline) throw new DOMException("Request timed out", "TimeoutError");
     if (revoked) return Response.json({}, { status: 401 });
     if (route === "/me")
       return Response.json({
@@ -85,9 +87,17 @@ test("account login keeps token out of renderer state, serializes revisions, pre
       /Refresh settings/,
     );
     assert.equal(account.state().revision, 3);
+    offline = true;
+    const before = account.state();
+    await assert.rejects(account.refresh(), { name: "TimeoutError" });
+    assert.deepEqual(account.state(), before);
+    assert.equal(account.hasSession, true);
+    offline = false;
+    assert.equal((await account.refresh()).sessionExpired, false);
     revoked = true;
     await assert.rejects(account.refresh(), /expired/);
     assert.equal(account.state().user, null);
+    assert.equal(account.state().sessionExpired, true);
     assert.equal(account.hasSession, false);
     assert.equal(existsSync(path.join(root, "account.session")), false);
   } finally {

@@ -12,12 +12,20 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import type { AccountState, AccountDevice, ModelProfile } from "../shared/api";
+function accountErrorMessage(error: unknown, networkMessage = "账户服务暂时无法连接，请稍后重试。") {
+  const message = String(error).replace(/^Error: Error invoking remote method '[^']+': /, "").replace(/^Error: /, "");
+  if (/TimeoutError|due to timeout|net::ERR_|fetch failed|Failed to fetch/i.test(message))
+    return networkMessage;
+  return message;
+}
+
 export let copilotConnected = true;
 export let accountScope = "";
 export let defaultModelID = "ark-default";
 export function AccountGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AccountState>();
   const [error, setError] = useState("");
+  const [syncError, setSyncError] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -111,9 +119,25 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const [models, setModels] = useState<ModelProfile[]>([]);
   function accept(next: AccountState) {
     copilotConnected = next.copilotConnected !== false;
+    if (accountScope !== (next.user?.id || "")) {
+      setError("");
+      setSyncError("");
+    }
     accountScope = next.user?.id || "";
     defaultModelID = next.config?.preferences.defaultModelID || "ark-default";
+    if (!next.user) setSyncError("");
     setState(next);
+  }
+  async function readStatus(refresh: boolean, isCurrent: () => boolean) {
+    try {
+      const next = await window.anvil.accountStatus(refresh);
+      if (isCurrent()) {
+        accept(next);
+        if (refresh) setSyncError("");
+      }
+    } catch (e) {
+      if (isCurrent()) setSyncError(accountErrorMessage(e, "账户同步暂时不可用，将自动重试。"));
+    }
   }
   async function action(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -121,7 +145,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
     try {
       await fn();
     } catch (e) {
-      setError(String(e));
+      setError(accountErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -133,10 +157,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
       if (checking) return;
       checking = true;
       try {
-        const next = await window.anvil.accountStatus(refresh);
-        if (live) accept(next);
-      } catch (e) {
-        if (live) setError(String(e));
+        await readStatus(refresh, () => live);
       } finally {
         checking = false;
       }
@@ -165,7 +186,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
         }
       } catch (e) {
         if (live) {
-          setError(String(e));
+          setError(accountErrorMessage(e));
           setState((s) => (s ? { ...s, pending: false } : s));
         }
       } finally {
@@ -177,6 +198,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
       clearInterval(timer);
     };
   }, [state?.pending]);
+  const notice = error || (state?.sessionExpired ? "登录已过期，请重新登录。" : syncError);
   if (!state?.user || !state.config)
     return (
       <div className="account-login">
@@ -220,9 +242,9 @@ export function AccountGate({ children }: { children: ReactNode }) {
               重新打开登录页面
             </button>
           )}
-          {error && (
+          {notice && (
             <p role="alert" className="account-error">
-              {error}
+              {notice}
             </p>
           )}
         </section>
@@ -277,9 +299,9 @@ export function AccountGate({ children }: { children: ReactNode }) {
             <LogOut size={19} />
             <span>{busy ? "请稍候…" : "退出登录"}</span>
           </button>
-          {error && (
+          {notice && (
             <p role="alert" className="account-error">
-              {error}
+              {notice}
             </p>
           )}
         </div>
@@ -364,9 +386,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
                   <button
                     disabled={busy}
                     onClick={() =>
-                      void action(async () =>
-                        accept(await window.anvil.accountStatus(true)),
-                      )
+                      void action(() => readStatus(true, () => true))
                     }
                   >
                     <RefreshCw size={16} />
@@ -448,9 +468,9 @@ export function AccountGate({ children }: { children: ReactNode }) {
                 ))}
               </>
             )}
-            {error && (
+            {notice && (
               <p role="alert" className="account-error">
-                {error}
+                {notice}
               </p>
             )}
           </div>

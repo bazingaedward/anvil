@@ -41,3 +41,24 @@ test("error toast is visible without moving the composer or taking focus", async
   await page.evaluate(() => (window as any).showTestToast());
   await expect(toast).toBeVisible();
 });
+
+test("account sync recovers from a timeout without dismissing action errors or signing out", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(url + "test/e2e/fixtures/account-sync.html");
+  await page.getByRole("button", { name: "账号菜单" }).click();
+  const notice = page.getByRole("alert");
+  await page.evaluate(() => { (window as any).syncResult = "timeout"; });
+  await page.clock.fastForward(60000);
+  await expect(notice).toHaveText("账户同步暂时不可用，将自动重试。");
+  await expect(page.getByText("当前聊天")).toBeVisible();
+  await page.evaluate(() => { (window as any).syncResult = "ok"; });
+  await page.clock.fastForward(60000);
+  await expect(notice).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "退出登录" }).click();
+  await page.clock.fastForward(60000);
+  await expect(notice).toHaveText("退出操作失败");
+  await page.evaluate(() => { (window as any).syncResult = "expired"; });
+  await page.clock.fastForward(60000);
+  await expect(notice).toHaveText("登录已过期，请重新登录。");
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toBeVisible();
+});
