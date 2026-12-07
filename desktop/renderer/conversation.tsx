@@ -1,4 +1,5 @@
 import { ExtensionsPage, useExtensions } from "./extensions";
+import { accountScope } from "./account";
 import { Blocks } from "lucide-react";
 import { ErrorToast } from "./error-toast";
 import { MessageImage, UserMessage } from "./user-message";
@@ -27,6 +28,7 @@ import {
   ArrowUp,
   ListPlus,
   ChevronDown,
+  ChevronRight,
   Square,
   Shield,
   Paperclip,
@@ -78,6 +80,15 @@ export function ConversationWorkspace({
   const [memoryDraft, setMemoryDraft] = useState<MemoryInput>();
   const [contextOpen, setContextOpen] = useState(false);
   const [groups, setGroups] = useState<ConversationGroup[]>([]);
+  const ungroupedKey = "anvil:ungrouped-collapsed:" + accountScope;
+  const [ungroupedCollapsed, setUngroupedCollapsed] = useState(
+    () => localStorage.getItem(ungroupedKey) === "true",
+  );
+  function toggleUngrouped() {
+    const collapsed = !ungroupedCollapsed;
+    localStorage.setItem(ungroupedKey, String(collapsed));
+    setUngroupedCollapsed(collapsed);
+  }
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [groupError, setGroupError] = useState("");
@@ -403,6 +414,7 @@ export function ConversationWorkspace({
   if (oldestFirst) visible.reverse();
   const pinned = visible.filter((item) => item.pinned);
   const unpinned = visible.filter((item) => !item.pinned);
+  const ungrouped = unpinned.filter(item => !item.groupID);
   const visibleGroups = archived
     ? groups.filter((group) => unpinned.some((item) => item.groupID === group.id))
     : groups;
@@ -896,15 +908,18 @@ export function ConversationWorkspace({
                       )}
                     </section>
                   ))}
-                {!onlyPinned && (
-                  <>
-                    {!!visibleGroups.length && (!archived || unpinned.some((item) => !item.groupID)) && (
-                      <div className="group-label">未分组</div>
+                {!onlyPinned && (ungrouped.length > 0 || (!archived && visibleGroups.length > 0)) && (
+                  <section className="conversation-group" aria-label="未分组">
+                    <div className="conversation-row">
+                      <button className="draft-item" aria-expanded={!ungroupedCollapsed} onClick={toggleUngrouped}>
+                        {ungroupedCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                        <span>未分组</span>
+                      </button>
+                    </div>
+                    {!ungroupedCollapsed && (
+                      <div className="group-conversations">{ungrouped.map(renderConversation)}</div>
                     )}
-                    {unpinned
-                      .filter((item) => !item.groupID)
-                      .map(renderConversation)}
-                  </>
+                  </section>
                 )}
                 {loaded && !visible.length && (
                   <p>{archived ? "暂无归档聊天" : "暂无聊天"}</p>

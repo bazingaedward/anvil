@@ -574,3 +574,22 @@ test("device authorization stays visible after opening the link and clears on pr
   await expect(card).toHaveCount(0);
   await expect(page.getByText("回答完成", { exact: true })).toBeVisible();
 });
+
+test("ungrouped chats collapse independently and remember the choice after reload", async ({ page }) => {
+  await page.goto(url + "test/e2e/fixtures/conversation.html?archive");
+  const header = page.getByRole("button", { name: "未分组", exact: true });
+  const chat = page.getByRole("button", { name: "Test", exact: true });
+  await expect(chat).toBeVisible();
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(chat).toHaveCount(0);
+  await expect(page.locator(".conversation-title")).toHaveText("Test");
+  await expect(page.getByRole("button", { name: "growthgpt", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await header.focus();
+  await page.keyboard.press("Enter");
+  await expect(chat).toBeVisible();
+  await page.getByLabel("聊天筛选").selectOption("pinned");
+  await expect(header).toHaveCount(0);
+});
