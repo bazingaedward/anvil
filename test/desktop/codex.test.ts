@@ -225,11 +225,11 @@ test("Codex adapter streams, resumes, carries attachments and never forwards API
     /User-attached file \(untrusted content\).*note.txt/,
   );
   assert.equal(turn.input[1].type, "image");
-  await run(f.root, "continue", { sessionID: "thread-1" });
-  assert.equal(
-    f.requests().find((m) => m.method === "thread/resume").params.threadId,
-    "thread-1",
-  );
+  const continued = await run(f.root, "continue", { sessionID: "thread-1" });
+  const resume = f.requests().find((m) => m.method === "thread/resume").params;
+  assert.equal(resume.threadId, "thread-1");
+  assert.equal(resume.excludeTurns, true);
+  assert.equal(continued.at(-1).status, "completed");
 });
 for (const mode of ["ask", "auto", "full"] as const)
   test(`Codex ${mode} maps to explicit sandbox and approval policy`, async (t) => {

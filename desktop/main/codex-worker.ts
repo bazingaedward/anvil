@@ -400,7 +400,7 @@ async function start(input: Start) {
     sandbox,
   };
   const thread = input.sessionID
-    ? await rpc("thread/resume", { ...params, threadId: input.sessionID })
+    ? await rpc("thread/resume", { ...params, threadId: input.sessionID, excludeTurns: true })
     : await rpc("thread/start", params);
   threadID = thread.thread.id;
   send({ type: "session", id: threadID });
